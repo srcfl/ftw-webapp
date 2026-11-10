@@ -1,10 +1,9 @@
-// Vendored from srcfl/ftw web/control-feedback.js at 1206ee46627ea6dda2b0b83ec37641d6c52ef712.
-// Do not edit here; change the box source, then copy it here.
-//
+// Sourceful-owned presentation code adapted from Core at 1206ee46627ea6dda2b0b83ec37641d6c52ef712.
+// The former external text changes have been replaced. Core still owns the
+// status, reason, severity and evidence; this client owns its wording.
 // Words for Core's answer to "Are we in control?". Core owns every verdict:
 // status, severity, evidence and reason. This module only picks words, marks
-// and receipt rows for them. The app copies this file byte for byte, so it
-// stays free of DOM and window access.
+// and receipt rows for them. Keep it free of DOM and window access.
 
 const num = value => typeof value === 'number' && Number.isFinite(value);
 
@@ -67,9 +66,9 @@ const REASON_TITLES = {
   waiting_response: 'Adjusting', no_command: 'No command yet', not_connected: 'No car connected',
   no_plan_budget: 'Waiting for the plan', pv_surplus_pause: 'Waiting for spare solar', wake_kick: 'Starting the charger',
   vehicle_complete: 'Car is full', vehicle_limit_completion: 'Car reached its limit', vehicle_not_requesting: 'Car not taking power',
-  vehicle_declined: 'Car stopped charging',
+  vehicle_declined: 'Charging ended at the car',
   battery_full: 'Battery full', battery_nearly_full: 'Battery nearly full', battery_nearly_empty: 'Battery nearly empty',
-  core_limit: 'Limited by FTW', fuse_limit: 'Limited by the main fuse', fuse_cooldown: 'Waiting after a site power limit',
+  core_limit: 'Limited by FTW', fuse_limit: 'Limited by the main fuse', fuse_cooldown: 'Power limit recovery',
   import_limit: 'Limited by the hourly import limit',
   charger_limit: 'Limited by FTW’s charger setting', device_limit: 'Charger limit', offered_current_lower: 'Charger offers less current',
   load_balancer_limit: 'Limited by the charger’s load balancing', charger_pilot_limit: 'Limited by the charger',
@@ -91,7 +90,7 @@ function sentence(row) {
     case 'vehicle_complete': return 'Not charging: the car reports that it is full.';
     case 'vehicle_limit_completion': return 'Not charging: the car reached its own charge limit.';
     case 'vehicle_not_requesting': return 'The car is not asking for power right now.';
-    case 'vehicle_declined': return 'The charger reports that the car has finished or paused charging. This does not confirm its battery level or charge limit.';
+    case 'vehicle_declined': return 'The charger reports an end or pause at the car. Its charge percentage and configured limit are unknown to FTW.';
     case 'waiting_response': return `Moving to ${target(row)}. The ${name} usually responds within ${row.kind === 'ev' ? 'two minutes' : '15 seconds'}.`;
     case 'no_command': return 'FTW has not sent a command since it started.';
     case 'not_connected': return 'Plug in a car to charge.';
@@ -104,7 +103,7 @@ function sentence(row) {
     case 'core_limit': return `FTW’s safety limits set the target to ${target(row)}.`;
     case 'fuse_limit': return `FTW lowered the rate to ${target(row)} to protect the main fuse.`;
     case 'import_limit': return `FTW lowered the rate to ${target(row)} to keep this hour’s grid import within its limit.`;
-    case 'fuse_cooldown': return 'FTW waits a moment after a site power limit before it raises the rate.';
+    case 'fuse_cooldown': return 'Charging can increase once FTW’s power-limit cooldown ends.';
     case 'charger_limit': return 'The charger limit in FTW’s settings caps the rate.';
     case 'device_limit': return `The charger’s own limit is ${amps(row.device_limit_a)}, below the ${amps(row.requested_a)} FTW asked for.`;
     case 'offered_current_lower': return num(row.limit_a) && !(num(row.offered_a) && num(row.requested_a) && row.offered_a + 0.5 < row.requested_a)
@@ -143,7 +142,7 @@ function nextStep(row) {
     case 'power_below_target': case 'power_above_target': case 'power_wrong_direction':
     case 'no_power_response': case 'power_while_idle':
       return `The ${name} has not said why. Check its app or display.`;
-    case 'vehicle_declined': return 'Check the car’s charge limit and schedule.';
+    case 'vehicle_declined': return 'Open the car’s settings to check for a charging cap or timer.';
     case 'setpoint_changed': return 'Another app or controller may be changing it.';
     case 'device_fault': return `Check the ${name}.`;
     case 'telemetry_stale': case 'readings_lost': case 'command_failed': case 'default_failed':

@@ -12,7 +12,7 @@ import {
   controlRows,
   controlStatus,
   type ControlFeedback,
-} from '$vendor/ftw/control-feedback.js'
+} from '$lib/format/control-feedback.js'
 import { energyLabel } from './energy'
 
 type Wire = Record<string, unknown>

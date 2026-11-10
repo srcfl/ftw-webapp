@@ -1,6 +1,23 @@
 FTW webapp
 Copyright 2026 Sourceful Labs AB and contributors.
 
+License transition: 2026-11-10
+------------------------------
+Sourceful-owned code in this revision uses the FTW Client License in LICENSE.
+Earlier grants remain in force. The last AGPL default-branch revision was:
+9d378a0998c687b2c4dffe8486c72359e9669a1d
+Its public source history, including earlier revisions and original notices:
+https://github.com/srcfl/ftw-webapp-source-archive
+The former license is retained in licenses/PRIOR-AGPL-LICENSE.txt.
+Shared contracts retain Apache-2.0. Separately licensed files retain their
+licenses; see THIRD-PARTY-NOTICES.txt.
+
+Earlier notices, retained verbatim
+---------------------------------
+
+FTW webapp
+Copyright 2026 Sourceful Labs AB and contributors.
+
 License transition: 2026-09-12
 ------------------------------
 This version changes the license of the project as a whole to GNU AGPL v3

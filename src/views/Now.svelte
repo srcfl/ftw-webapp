@@ -7,7 +7,7 @@
   The readings sit underneath for anyone who wants them.
 -->
 <script lang="ts">
-  import { controlForPlanet, type ControlScope } from '$vendor/ftw/control-feedback.js'
+  import { controlForPlanet, type ControlScope } from '$lib/format/control-feedback.js'
   import { onMount, untrack } from 'svelte'
   import { flowReadings, flowReadingsFromStatus, withLoadpointEv, type SiteStatus } from '$lib/state/flow'
   import { ringKey, ringReadings, type RingReading } from '$lib/state/ring'

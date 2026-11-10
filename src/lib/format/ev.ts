@@ -11,7 +11,7 @@
  */
 
 import { formatPower } from './power'
-import { controlRows, type ControlFeedback } from '$vendor/ftw/control-feedback.js'
+import { controlRows, type ControlFeedback } from '$lib/format/control-feedback.js'
 
 /** The box's own field names for one charger, as `/api/loadpoints` serves them. */
 export interface WireLoadpoint {

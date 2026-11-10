@@ -100,8 +100,8 @@ it('says what the pilot shows and that the cause is unknown', () => {
 
 it('does not claim the car is full when it only stopped charging', () => {
   render(ControlFeedback, { value: [row({ kind: 'ev', status: 'waiting', reason: 'vehicle_declined', actual_w: 0 })] })
-  expect(screen.getByRole('heading', { name: /Car stopped charging/ })).toBeTruthy()
-  expect(screen.getByText(/does not confirm its battery level or charge limit/)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /Charging ended at the car/ })).toBeTruthy()
+  expect(screen.getByText(/charge percentage and configured limit are unknown/)).toBeTruthy()
   expect(document.body.textContent).not.toMatch(/is full/)
 })
 

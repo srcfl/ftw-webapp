@@ -19,7 +19,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest'
 import { build } from 'vite'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -65,7 +65,9 @@ beforeAll(async () => {
   const priorNodeEnv = process.env['NODE_ENV']
   process.env['NODE_ENV'] = 'production'
   try {
-    await build({ mode: 'production', logLevel: 'silent', build: { outDir, sourcemap: false } })
+    await build({ mode: 'production', logLevel: 'silent', build: { outDir } })
+    expect(readdirSync(outDir, { recursive: true }).filter(name => String(name).endsWith('.map'))).toEqual([])
+    expect(readFileSync(join(outDir, 'licenses/ftw-client-1.0.txt'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
   } finally {
     if (priorNodeEnv === undefined) delete process.env['NODE_ENV']
     else process.env['NODE_ENV'] = priorNodeEnv

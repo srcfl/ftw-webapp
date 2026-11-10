@@ -10,7 +10,7 @@
  * is decided here, which is what makes this file worth testing.
  */
 
-import { withControlMarks, type ControlMark } from '$vendor/ftw/control-feedback.js'
+import { withControlMarks, type ControlMark } from '$lib/format/control-feedback.js'
 import { FID } from '$lib/format/explanation'
 
 /**
