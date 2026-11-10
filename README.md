@@ -99,12 +99,14 @@ Runs type checks, tests and a production build. Green before every handoff.
 | `relay/` | The old blind relay, pending service retirement |
 | `escrow/` | The sealed escrow — one slot per household, and it cannot open any of them |
 
-`contract/registry.yaml` is the single source for every name shared with the
-box. It generates TypeScript here and Go constants in the FTW repo, and CI
-fails if the two drift. Do not hand-write those names in either language.
+`contract/` contains Apache-2.0 snapshots of the public contracts in Core.
+Edit Core first, then copy its files here and into the native client in paired
+PRs. Client checks reject drift; Core needs no private client checkout.
+Do not hand-write shared names.
 
 ## Licence
 
-AGPL-3.0-only with the Energyplan combination permission. See
+Sourceful FTW Client License for future builds. Earlier open versions retain
+their licenses at https://github.com/srcfl/ftw-webapp-source-archive. See
 [LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 Earlier Apache-licensed versions retain their earlier grants.

@@ -16,7 +16,7 @@
   import { formatPower } from '$lib/format/power'
   import { FID } from '$lib/format/explanation'
   import { planetColor, type FlowColorRole } from '$lib/state/flow'
-  import { controlRows } from '$vendor/ftw/control-feedback.js'
+  import { controlRows } from '$lib/format/control-feedback.js'
   import type { SiteStore } from '$lib/state/site.svelte'
 
   /** Which bubble was tapped. Everything else follows from it. */

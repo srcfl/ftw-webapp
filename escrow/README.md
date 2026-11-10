@@ -624,6 +624,6 @@ instead of rediscovering it.
 This service uses AGPL-3.0-only with the Energyplan combination permission.
 See [LICENSE](../LICENSE), [LICENSING.md](../LICENSING.md) and
 [NOTICE](../NOTICE). Commercial use is allowed under those terms.
-The container serves its matching build source at `/source`. Keep that offer
-available to network users and include your changes when hosting a modified
-version. The archive contains build-time source, not runtime household data.
+Future builds use the client license in the repository root and do not
+serve a source archive. Earlier open builds retain their original terms and
+source in https://github.com/srcfl/ftw-webapp-source-archive.

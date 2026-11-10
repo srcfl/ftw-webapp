@@ -19,7 +19,7 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import type { ControlScope } from '$vendor/ftw/control-feedback.js'
+  import type { ControlScope } from '$lib/format/control-feedback.js'
   import { formatPower } from '$lib/format/power'
   import {
     NODE_TITLE, doing, flowHeight, flowing, labelHeight, nodeWidth, onAxis, quantised, quantisedHolding,

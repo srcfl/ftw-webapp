@@ -1,34 +1,11 @@
 #!/usr/bin/env node
 
-/* contract/ holds files that live in two repositories — registry.yaml and
- * push-catalogue.yaml — and this is the only thing that can tell whether each
- * still is one file.
+/* Compare the client's snapshots with the canonical contracts in public Core.
+ * A missing Core checkout fails. Update Core first, then copy its files into
+ * this repository in a paired PR. Core never reads this private repository.
  *
- * The registry's header has always said CI fails when the two drift. Nothing
- * checked it. tests/registry-contract.test.ts compares this repository's copy
- * against this repository's code, which it should — but from inside one clone
- * the other copy is not there to compare against, and the two drifted three
- * ways under that test without a word: a code the app declared that the box
- * had never heard of, a code the box sent that the app had never heard of, and
- * a retryable flag that disagreed in the direction that mattered. The push
- * catalogue is the same arrangement with higher stakes: the box renders those
- * sentences onto lock screens, so a drifted copy is the box speaking words
- * this app never wrote.
- *
- * So this takes a path to the box's registry.yaml, finds the catalogue beside
- * it, and refuses to have an opinion without both. There is deliberately no
- * mode where a missing checkout — or a missing sibling — is treated as
- * agreement: a check that quietly does nothing is how the last one failed,
- * and it would fail the same way again on the day someone renames a file in
- * CI.
- *
- *   node scripts/check-contract-drift.mjs ../ftw/contract/registry.yaml
- *   FTW_BOX_REGISTRY=../ftw/contract/registry.yaml npm run check:contract
- *
- * The box runs the same comparison the other way round — see the contract job
- * in .github/workflows/test.yml over there. Either side alone leaves a window
- * where one repository merges a change and the other only finds out on its
- * next push.
+ * node scripts/check-contract-drift.mjs ../FTW/contract/registry.yaml
+ * FTW_BOX_REGISTRY=../FTW/contract/registry.yaml npm run check:contract
  */
 
 import { readFileSync, statSync } from 'node:fs'
@@ -119,7 +96,7 @@ function compare(name, minePath, theirsPath) {
   }
 
   report.push(
-    '  This file is one file in two repositories. Decide which side is right by',
+    '  Core owns this public contract. Update Core first, then copy it here after',
     "  reading what each side's code does, then change both copies in the same",
     '  pair of pull requests — and regenerate what the box builds from it',
     '  (`go generate ./internal/...` for the registry, the push templates for',

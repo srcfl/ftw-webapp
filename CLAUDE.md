@@ -11,7 +11,7 @@ structural, and [docs/protocol.md](docs/protocol.md) before touching the wire.
 
 Read [FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) and
 [roadmap](https://github.com/srcfl/ftw/blob/master/docs/roadmap.md). Fredrik owns the direction;
-Sourceful develops it. External PRs are welcome, preferably based on issues.
+Sourceful develops it. This is Sourceful’s private client development. Keep shared contracts public in Core.
 Work is agentic first: state the problem, scope and reproducible results.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for code and Markdown proposals.
 
@@ -79,8 +79,7 @@ These exist because breaking one of them breaks a promise made to users.
 - **Never hand-write a name shared with the box.** Scopes, capabilities,
   error codes and field ids come from `contract/registry.yaml`. That file is
   the same file in [srcfl/ftw](https://github.com/srcfl/ftw), byte for byte —
-  change one copy and change the other in the same pair of pull requests. CI
-  on both sides compares them and neither side passes with the other absent.
+  edit Core first and copy its snapshots here in paired pull requests. The client compares its snapshot against public Core. Core never needs this private repository.
 
 ## Conventions
 
@@ -90,7 +89,7 @@ These exist because breaking one of them breaks a promise made to users.
 - Error codes are stable `E_`-prefixed strings with machine-readable args.
   The box sends codes; this app owns all prose. The one exception is push
   payloads, where the box must render text — those templates are generated
-  from this app's catalogue in CI.
+  from Core’s public push catalogue.
 - Tests sit beside the code as `*.test.ts`. Full-flow tests live in `tests/`.
 - Prefer explicit state over clever reactivity. A 1 Hz stream must not
   re-render the tree: readings live in one session value so a frame is
@@ -137,3 +136,10 @@ Code PRs include relevant tests and a changeset when required.
   compiled Energyplan worker. Its `AGENTS.md` carries the safety invariants that govern
   anything talking to it.
 - [srcfl/ftw-web](https://github.com/srcfl/ftw-web) — the website.
+
+## Source and licenses
+
+Sourceful-owned client code uses LICENSE. Keep protocol contracts public
+in Core and copy its Apache-2.0 snapshots here. Retain third-party notices
+and the frozen source archive for earlier open releases. Do not publish
+source archives or sourcemaps for future proprietary builds.

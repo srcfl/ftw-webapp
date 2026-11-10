@@ -1,64 +1,20 @@
 # FTW webapp licensing
 
-This version uses GNU AGPL v3 only, with the narrow Energyplan combination
-permission in [LICENSE](LICENSE). [NOTICE](NOTICE) preserves prior Apache
-rights and attribution. Third-party files retain their own licenses.
+Sourceful-owned code in this revision uses the Sourceful FTW Client License
+in LICENSE. Official builds may be installed and run for your own use.
+Sourceful's permission is required for other copying, modification,
+distribution, sublicensing or sale. This repository is private development.
 
-## Use and redistribution
+Third-party files keep their own licenses. THIRD-PARTY-NOTICES.txt records
+them. Shared contracts in `contract/` use Apache-2.0 and come from public
+Core: https://github.com/srcfl/ftw/tree/master/contract.
+Core and Lua drivers keep their own licenses.
 
-You may inspect, run, modify and sell the AGPL-covered software. When you
-convey a covered work, provide its Corresponding Source under the AGPL.
-When you modify it and let users interact with it remotely over a network,
-offer those users that version's Corresponding Source at no charge as section
-13 requires. A separate program does not become AGPL merely by sharing a
-distribution or communicating over an API; the actual combination matters.
-These paragraphs explain the license; LICENSE contains the binding terms.
+## Earlier open versions
 
-Sourceful Labs AB may offer separate commercial terms for rights it controls.
-Such a contract must identify the software and rights covered. It does not
-replace third-party licenses or change earlier grants. A DCO sign-off is not
-a copyright assignment or a general right to offer proprietary licenses.
-
-## Energyplan
-
-Energyplan's proprietary binaries have a separate license. The permission in
-LICENSE allows the specified combination without requiring Energyplan source;
-it does not license the binary or extend that exception to other closed code.
-The binary license bundled with the exact worker governs its use. New workers
-under the Energyplan Home Use Binary License allow private household use with
-FTW and free, noncommercial redistribution for that use. Commercial use,
-bundling, resale and services require a separate Sourceful license. Earlier
-workers keep their earlier grants. None of these restrictions apply to FTW's
-AGPL-covered code when used without those restricted binaries.
-
-## Source for a distributed version
-
-The source repository is https://github.com/srcfl/ftw-webapp.
-Use the running build's commit or release tag, not the moving default branch,
-to obtain matching source. Download an archive from that revision's Code menu,
-or clone the repository and check out the revision. Include build and install
-scripts, dependency lockfiles, license notices and any required installation
-information. FTW Core's driver pin identifies its separately supplied driver
-source and that snapshot's license; the bundled driver scripts are also source
-code. An older pinned snapshot retains its earlier license.
-
-Distributors must publish all their changes and any additional source needed
-to meet the license, keep the source available for the required period, and
-update source links to their own matching source. An upstream link alone is
-not a source offer for a modified fork or an uncommitted build. For consumer
-devices, meet AGPL section 6's Installation Information requirements where
-they apply. Publishing source does not require publishing user data, secrets
-or Energyplan source covered by the combination permission.
-
-## Relay and escrow source
-
-The official container builds include LICENSE, NOTICE and LICENSING.md. Each
-serves its exact packaged source at GET /source and advertises that path in an
-HTTP Link header. These archives are built before runtime data exists; they
-never read live state. The archive retains the original repository paths and
-includes the Dockerfile, deployment files and runtime dependency source. From
-the extracted root, build with `docker build -f relay/Dockerfile .` or
-`docker build -f escrow/Dockerfile .`. The service README and deploy/README.md
-describe the runtime and environment values.
-Non-container operators must offer their matching source too. Never replace
-this with a tar operation over a running service's data directory.
+Earlier copies retain their original licenses. The public source archive
+is https://github.com/srcfl/ftw-webapp-source-archive. It preserves the last AGPL revision
+`9d378a0998c687b2c4dffe8486c72359e9669a1d`, its history and prior notices. Use the commit or tag recorded by
+an earlier build to find its exact source there. The former license is also
+kept in licenses/PRIOR-AGPL-LICENSE.txt. NOTICE preserves earlier Apache grants.
+A future proprietary build does not promise publication of its source.

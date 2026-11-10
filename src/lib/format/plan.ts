@@ -10,7 +10,7 @@
 
 import type { Plan, PlanSlot, PlanReason, SiteMode, ModeInfo } from '$lib/protocol/messages'
 import { toDisplay, unitFor } from '$vendor/ftw/price-units.js'
-import { planNowWords } from '$vendor/ftw/control-feedback.js'
+import { planNowWords } from '$lib/format/control-feedback.js'
 import { formatPower } from './power'
 
 /**

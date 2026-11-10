@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -24,6 +25,8 @@ function serviceWorker(): Plugin {
     enforce: 'post',
 
     buildStart() {
+      this.emitFile({ type: 'asset', fileName: 'licenses/ftw-client-1.0.txt',
+        source: readFileSync(new URL('./LICENSE', import.meta.url), 'utf8') })
       this.emitFile({
         type: 'chunk',
         id: fileURLToPath(new URL('./src/sw.ts', import.meta.url)),
@@ -99,7 +102,7 @@ export default defineConfig({
     // The service worker pins a bundle by hash, so filenames must stay
     // content-addressed and the manifest must be emitted.
     manifest: true,
-    sourcemap: true,
+    sourcemap: false,
     target: 'es2022',
     // A separate vendor chunk for the crypto core will earn its keep once
     // that layer exists — it changes far less often than the UI. Splitting

@@ -13,7 +13,7 @@
  * NowFlow.swift and Flow.swift, and a change to one belongs in both.
  */
 
-import type { ControlMark, ControlScope } from '$vendor/ftw/control-feedback.js'
+import type { ControlMark, ControlScope } from '$lib/format/control-feedback.js'
 import { FLOW_IDLE_W, type FlowPlanet, type FlowReadings } from './flow'
 
 export type RingNode = 'solar' | 'battery' | 'home' | 'grid' | 'car'

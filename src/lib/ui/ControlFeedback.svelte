@@ -11,7 +11,7 @@
     controlReceipt,
     controlNumbers,
     controlCurve,
-  } from '$vendor/ftw/control-feedback.js'
+  } from '$lib/format/control-feedback.js'
 
   let { value, live = true }: { value: unknown; live?: boolean } = $props()
   const rows = $derived(controlRows(value))
