@@ -1,5 +1,8 @@
 name: CI
 
+# On Sourceful's office Mac mini (org runner `mac-mini-m4`), never on
+# GitHub's machines (Fredrik, 11 November 2026: every build on the Mac mini).
+
 # Every push and every pull request. The suite is a few seconds; there is no
 # reason to be selective about when it runs.
 on:
@@ -26,7 +29,7 @@ jobs:
   # laptop should not be the reason `npm run verify` fails on one.
   contract:
     name: the registry and push catalogue have not drifted from the box
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, mac-mini]
     steps:
       - uses: actions/checkout@v5
 
@@ -83,7 +86,7 @@ jobs:
       - run: node scripts/check-token-drift.mjs .box/web/components/theme.css
 
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, mac-mini]
 
     # No TZ set here on purpose. Local time is not decoration in this app —
     # the price window starts at local midnight, the publish hour is local,
