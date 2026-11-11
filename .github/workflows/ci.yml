@@ -12,6 +12,9 @@ on:
 
 permissions:
   contents: read
+  # The contract job reads its pull request's body for a Contract-pair line.
+  # A private repository's token needs this to read it.
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
