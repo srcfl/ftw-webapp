@@ -621,9 +621,8 @@ instead of rediscovering it.
 
 ## License and source
 
-This service uses AGPL-3.0-only with the Energyplan combination permission.
-See [LICENSE](../LICENSE), [LICENSING.md](../LICENSING.md) and
-[NOTICE](../NOTICE). Commercial use is allowed under those terms.
-Future builds use the client license in the repository root and do not
-serve a source archive. Earlier open builds retain their original terms and
+Sourceful-owned code in this service uses the Sourceful FTW Client License
+in the repository root. See [LICENSE](../LICENSE),
+[LICENSING.md](../LICENSING.md) and [NOTICE](../NOTICE). Builds do not serve
+a source archive. Earlier open builds keep their original AGPL terms and
 source in https://github.com/srcfl/ftw-webapp-source-archive.
