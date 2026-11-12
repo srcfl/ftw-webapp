@@ -122,6 +122,7 @@ async function collectSnapshot(
     pushedAt: optionalIso(repoData['pushed_at'], 'pushed_at'),
     latestRelease: release?.tag ?? null,
     latestReleaseAt: release?.publishedAt ?? null,
+    private: booleanField(repoData['private'], 'private'),
   }
 }
 
@@ -216,8 +217,8 @@ async function saveSnapshot(db: D1Database, snapshot: GitHubSnapshot): Promise<v
       `INSERT INTO github_snapshots
         (repo, captured_hour, captured_at, stars, forks, watchers, open_prs, draft_prs,
          dependency_prs, open_issues, merged_prs_30d, closed_issues_30d, contributors,
-         pushed_at, latest_release, latest_release_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         pushed_at, latest_release, latest_release_at, private)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(repo, captured_hour) DO UPDATE SET
         captured_at = excluded.captured_at,
         stars = excluded.stars,
@@ -232,7 +233,8 @@ async function saveSnapshot(db: D1Database, snapshot: GitHubSnapshot): Promise<v
         contributors = excluded.contributors,
         pushed_at = excluded.pushed_at,
         latest_release = excluded.latest_release,
-        latest_release_at = excluded.latest_release_at`
+        latest_release_at = excluded.latest_release_at,
+        private = excluded.private`
     )
     .bind(
       snapshot.repo,
@@ -250,7 +252,8 @@ async function saveSnapshot(db: D1Database, snapshot: GitHubSnapshot): Promise<v
       snapshot.contributors,
       snapshot.pushedAt,
       snapshot.latestRelease,
-      snapshot.latestReleaseAt
+      snapshot.latestReleaseAt,
+      snapshot.private ? 1 : 0
     )
     .run()
 }
@@ -372,6 +375,11 @@ function pathPoints(value: unknown): PathPoint[] {
 
 function checkedName(value: string, label: string): string {
   if (!NAME_RE.test(value)) throw new Error(`${label} is invalid`)
+  return value
+}
+
+function booleanField(value: unknown, name: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`GitHub ${name} is not a boolean`)
   return value
 }
 

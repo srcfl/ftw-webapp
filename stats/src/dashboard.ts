@@ -30,9 +30,9 @@ export function dashboardDocument(privateView: boolean): DashboardDocument {
   <main>
     <section class="hero" aria-labelledby="page-title">
       <div>
-        <p class="eyebrow">OPEN SOURCE ENERGY</p>
+        <p class="eyebrow">OPEN-SOURCE CORE · CLOSED CLOUD AND APPS</p>
         <h1 id="page-title">FTW development and energy.</h1>
-        <p class="lede">Development across FTW Core, device drivers, Cloud, the native app, the web app and the website. Public project data, with clear sources.</p>
+        <p class="lede">Work on FTW's open-source core, drivers and website, and on its closed Cloud and apps, beside the energy FTW homes report. Public project data, with clear sources.</p>
       </div>
       <div id="freshness" class="freshness" aria-label="Data freshness"></div>
     </section>
@@ -49,22 +49,14 @@ export function dashboardDocument(privateView: boolean): DashboardDocument {
         <article class="metric-card overview-card"><span>Project work</span><strong id="overview-merges">—</strong><small id="overview-prs">Merged PRs in 30d</small></article>
         <article class="metric-card overview-card"><span>Web app visits</span><strong id="overview-visits">—</strong><small id="overview-site-note">Last 7 complete days</small></article>
         <article class="metric-card overview-card"><span id="installation-label">Active installations (estimate)</span><strong id="overview-installations">—</strong><small id="installation-period">Last 7 complete UTC days</small></article>
-        <article class="metric-card overview-card"><span>Flexible power</span><strong id="usage-power">—</strong><small>Configured battery + charger limits · kW</small></article>
+        <article class="metric-card overview-card"><span>Battery capacity</span><strong id="overview-battery">—</strong><small id="overview-battery-note">Newest day of reports · kWh</small></article>
       </div>
     </section>
 
     <p id="installation-method" class="footnote">Estimate pending. Total installations through all time are unknown.</p>
+    <p id="battery-method" class="footnote">Battery capacity sums the size each daily report names. It appears once FTW Cloud publishes a day.</p>
     <section class="panel" aria-labelledby="usage-title">
-      <div class="panel-head"><div><p class="eyebrow">ENERGY VIA FTW CLOUD</p><h2 id="usage-title">Capacity and recorded energy</h2></div><span id="usage-age" class="muted">Awaiting source</span></div>
-      <div class="mini-grid usage-grid">
-        <div><span>Battery capacity</span><strong id="usage-battery">—</strong><small>Configured · kWh</small></div>
-        <div><span>Solar capacity</span><strong id="usage-solar">—</strong><small>Configured · kWp</small></div>
-        <div><span>Solar generation</span><strong id="usage-generation">—</strong><small>Recorded hours · kWh</small></div>
-        <div><span>Grid import / export</span><strong id="usage-grid">—</strong><small>Recorded hours · kWh</small></div>
-        <div><span>Battery charge / discharge</span><strong id="usage-battery-energy">—</strong><small>Recorded hours · kWh</small></div>
-        <div><span>Vehicle charge / discharge</span><strong id="usage-vehicle-energy">—</strong><small>Recorded hours · kWh</small></div>
-      </div>
-      <p id="usage-note" class="panel-copy">The Cloud usage source is not connected yet. Values appear after privacy review, policy activation and updated owner terms.</p>
+      <div class="panel-head"><div><p class="eyebrow">ENERGY VIA FTW CLOUD</p><h2 id="usage-title">Energy in FTW homes</h2></div><span id="energy-age" class="muted">Awaiting source</span></div>
       <h3 class="usage-subhead">Daily energy reports</h3>
       <div class="mini-grid usage-grid">
         <div><span>Reports</span><strong id="energy-reports">—</strong><small id="energy-day">Newest public day</small></div>
@@ -75,14 +67,24 @@ export function dashboardDocument(privateView: boolean): DashboardDocument {
         <div><span>Public days</span><strong id="energy-window">—</strong><small id="energy-window-note">Last 30 days</small></div>
       </div>
       <p id="energy-note" class="panel-copy">Daily energy reports appear once FTW Cloud publishes them.</p>
-      <p class="footnote">Installation counts do not count people or all FTW boxes. Configured limits do not prove physical control. Hourly energy sums the recorded hours in a 24-hour window; gaps reduce coverage. Withheld cells show no value. A daily report is one box's whole UTC day. Through the relay it carries no box id, only a random number drawn new for each report so FTW Cloud counts it once, and FTW Cloud cannot tell which box sent it; a box with a gap in its day sends none. Reports are not homes.</p>
+      <div class="panel-head usage-subhead"><h3>Hourly energy from FTW Cloud homes</h3><span id="usage-age" class="muted">Awaiting source</span></div>
+      <div class="mini-grid usage-grid">
+        <div><span>Flexible power</span><strong id="usage-power">—</strong><small>Configured battery + charger limits · kW</small></div>
+        <div><span>Solar capacity</span><strong id="usage-solar">—</strong><small>Configured · kWp</small></div>
+        <div><span>Solar generation</span><strong id="usage-generation">—</strong><small>Recorded hours · kWh</small></div>
+        <div><span>Grid import / export</span><strong id="usage-grid">—</strong><small>Recorded hours · kWh</small></div>
+        <div><span>Battery charge / discharge</span><strong id="usage-battery-energy">—</strong><small>Recorded hours · kWh</small></div>
+        <div><span>Vehicle charge / discharge</span><strong id="usage-vehicle-energy">—</strong><small>Recorded hours · kWh</small></div>
+      </div>
+      <p id="usage-note" class="panel-copy">The hourly source is not connected yet.</p>
+      <p class="footnote">A daily report is one box's whole UTC day; a box with a gap in its day sends none. It carries no box id, only a random number drawn new for each report so FTW Cloud counts it once, and FTW Cloud keeps neither the report nor the address it came from. Hourly energy sums the recorded hours of homes with FTW Cloud in a 24-hour window; gaps reduce coverage. Configured limits do not prove physical control. Withheld cells show no value. Reports are not homes, and installation counts do not count people or all FTW boxes.</p>
     </section>
 
     <section class="panel" aria-labelledby="coverage-title">
       <div class="panel-head"><div><p class="eyebrow">DATA SOURCES</p><h2 id="coverage-title">What this page covers</h2></div></div>
-      <p id="coverage-repos" class="panel-copy">Six active public repositories. Private repositories and archived experiments are outside these totals.</p>
-      <p class="panel-copy">The old relay is retired. Anonymous daily reports go to FTW Cloud through an independent relay, which is not live yet; until it is, only boxes whose owner said yes send their fleet report, straight to FTW Cloud. Statistics are part of the updated Cloud terms, and boxes without Cloud take part unless their owner turns it off. Hourly collection awaits privacy review. App Store installs are not collected. Native app development appears below.</p>
-      <p class="footnote">Missing usage values stay unknown. Public hourly energy cells need at least 20 contributing installations; a public day of energy reports needs at least 5 reports. Historical relay reports remain in the archive below.</p>
+      <p id="coverage-repos" class="panel-copy">Repositories appear after their first collection.</p>
+      <p class="panel-copy">The old relay is retired. Until an independent relay exists, both anonymous daily reports go straight to FTW Cloud: the fleet report from every box that shares statistics, and the energy report from the first Core beta after 12 November 2026. Statistics are part of the Cloud terms; boxes without Cloud take part unless their owner turns it off. Hourly collection from FTW Cloud homes started on 8 November 2026. App Store installs are not collected.</p>
+      <p class="footnote">Missing usage values stay unknown. Public hourly energy cells need at least 20 contributing installations; a public day of energy reports needs at least 5 reports.</p>
     </section>
 
     <section aria-labelledby="headline-title">
@@ -261,10 +263,14 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     setText('overview-stars', number(totals.stars));
     const configured = data.coverage && data.coverage.repositories || repositories.map((repo) => repo.repo);
     const pending = data.coverage && data.coverage.pending_repositories || [];
-    setText('overview-forks', number(totals.forks) + ' forks · ' + number(repositories.length) + '/' + number(configured.length) + ' repos collected');
-    setText('coverage-repos', number(configured.length) + ' active public repositories: ' + configured.join(', ') + '.' +
+    const openSource = data.coverage && data.coverage.open_source || [];
+    const closedSource = data.coverage && data.coverage.closed_source || [];
+    setText('overview-forks', number(totals.forks) + ' forks · ' + number(openSource.length) + ' open-source repos');
+    setText('coverage-repos', number(configured.length) + ' repositories. Open source: ' + (openSource.join(', ') || 'none known yet') +
+      '. Closed source: ' + (closedSource.join(', ') || 'none known yet') + '.' +
       (pending.length ? ' Awaiting first collection: ' + pending.join(', ') + '.' : '') +
-      ' Private repositories and archived experiments are outside these totals.');
+      ' Stars, forks and repository traffic count the open-source ones; pull requests, issues and contributors count all of them. Other repositories, such as the Energyplan solver, and archived experiments are outside these totals.');
+    renderBattery(data.fleet_battery);
     setText('overview-merges', number(totals.merged_prs_30d));
     setText('overview-prs', 'Merged PRs in 30d · ' + number(totals.open_prs) + ' open now');
 
@@ -274,6 +280,16 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     setText('overview-site-note', typeof visits === 'number' ? 'Last 7 complete days' : 'First daily count pending');
 
     setText('fleet-source', 'Historical check-ins from the retired relay. Last saved summary ' + age(data.freshness && data.freshness.fleet) + '.');
+  }
+
+  function renderBattery(battery) {
+    const b = battery || {};
+    if (b.state !== 'visible') return;
+    setText('overview-battery', (b.floor ? '≥ ' : '') + number(b.kwh));
+    setText('overview-battery-note', 'kWh · ' + number(b.reports) + ' reports on ' + b.date);
+    setText('battery-method', 'Battery capacity sums the size each daily report names on ' + b.date + ': ' + number(b.exact) + ' to the nearest kWh' +
+      (b.ranged ? ', ' + number(b.ranged) + ' from FTW before v0.163.0 as a range counted at its low end, so the total is a floor' : '') +
+      (b.none ? ', and ' + number(b.none) + ' with no battery' : '') + '. A configured size, not a measured one. Source: FTW Cloud.');
   }
 
   function renderUsage(usage, estimate) {
@@ -288,7 +304,6 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     }
     if (estimate && typeof estimate.value === 'number') setText('installation-method',estimate.reports + ' reports over ' + estimate.days + ' complete days. About one successful report per installation per day. Counts reporting active installations, not people or all-time installs; opt-outs, offline boxes, failed sends, restarts and test boxes affect the estimate. Source: ' + estimate.source + '.');
     setText('usage-power', format(m.flexible_power_w, 1000));
-    setText('usage-battery', format(m.battery_capacity_wh, 1000));
     setText('usage-solar', format(m.pv_rated_w, 1000));
     setText('usage-generation', format(m.pv_generation_wh, 1000));
     setText('usage-grid', format(m.grid_import_wh, 1000) + ' / ' + format(m.grid_export_wh, 1000));
@@ -296,7 +311,8 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     setText('usage-vehicle-energy', format(m.vehicle_charge_wh, 1000) + ' / ' + format(m.vehicle_discharge_wh, 1000));
     setText('usage-age', u.state === 'paused' ? 'Waiting for review' : age(u.observed_at));
     if (u.state === 'paused') setText('usage-note', 'Hourly energy collection is off pending privacy review and policy activation. The updated terms include statistics for all Cloud users; local users receive a separate Yes/No question. Any saved values are historical; no new household reports are collected.');
-    if (u.state === 'connected') setText('usage-note', 'Window: ' + u.window_start + ' to ' + u.window_end + '. Each value needs at least 20 contributors; a household above 30% of a sum withholds that cell. ' + (Date.now() - Date.parse(u.observed_at) > 2 * 3600000 ? 'Source is stale; these are the last saved values.' : 'Source: FTW Cloud.'));
+    const few = u.installations && u.installations.state === 'withheld' ? 'Fewer than ' + (u.minimum || 20) + ' FTW Cloud homes sent hourly values in this window, so every cell stays hidden until that many do. ' : '';
+    if (u.state === 'connected') setText('usage-note', few + 'Window: ' + u.window_start + ' to ' + u.window_end + '. Each value needs at least ' + (u.minimum || 20) + ' contributors; a household above 30% of a sum withholds that cell. ' + (Date.now() - Date.parse(u.observed_at) > 2 * 3600000 ? 'Source is stale; these are the last saved values.' : 'Source: FTW Cloud.'));
   }
 
   function renderEnergyReports(energy) {
@@ -318,7 +334,8 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     const rule = 'A day appears once it closes for reports, four days after it ends, and needs at least ' + (e.minimum || 5) + ' reports; a sum fewer than ' + (e.minimum || 5) + ' of them had any of shows —. These are reports, not homes.';
     const source = e.stale ? ' Source is stale: last read ' + age(e.observed_at) + '. These are the last saved values.' : ' Source: FTW Cloud.';
     if (e.state === 'pending') setText('energy-note', 'Daily energy reports appear once FTW Cloud publishes them. ' + rule);
-    if (e.state === 'withheld') setText('energy-note', 'No public day yet. ' + rule + source);
+    setText('energy-age', age(e.observed_at));
+    if (e.state === 'withheld') setText('energy-note', 'No public day yet. Boxes send this report straight to FTW Cloud from the first Core beta after 12 November 2026. ' + rule + source);
     if (e.state === 'connected' && d) setText('energy-note', 'Newest public day ' + d.date + '. ' + rule + source);
   }
 
@@ -331,11 +348,19 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
       const repo = saved.get(repoName);
       const row = document.createElement('tr');
       const name = document.createElement('td');
-      const link = node('a', repoName);
-      link.href = 'https://github.com/srcfl/' + encodeURIComponent(repoName);
-      link.rel = 'noreferrer';
-      name.append(link);
-      if (roles[repoName]) name.append(node('small', roles[repoName], 'repo-role'));
+      // A private repository is a 404 to the public: name it, never link it.
+      const closed = repo && repo.private === true;
+      if (closed) {
+        name.append(document.createTextNode(repoName));
+      } else {
+        const link = node('a', repoName);
+        link.href = 'https://github.com/srcfl/' + encodeURIComponent(repoName);
+        link.rel = 'noreferrer';
+        name.append(link);
+      }
+      const visibility = repo && repo.private === true ? 'closed source' : repo && repo.private === false ? 'open source' : '';
+      const role = [roles[repoName], visibility].filter(Boolean).join(' · ');
+      if (role) name.append(node('small', role, 'repo-role'));
       row.append(name);
       if (!repo) {
         const pending = node('td', 'Awaiting first collection', 'muted');
@@ -344,7 +369,7 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
         body.append(row);
         continue;
       }
-      for (const value of [repo.stars, repo.open_prs, repo.open_issues, repo.merged_prs_30d]) {
+      for (const value of [closed ? null : repo.stars, repo.open_prs, repo.open_issues, repo.merged_prs_30d]) {
         row.append(node('td', number(value), 'numeric'));
       }
       row.append(node('td', repo.latest_release || '—'));
@@ -445,6 +470,33 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     }
     return { reports_30d: recent.reduce((sum, day) => sum + day.reports, 0), days: recent, dimensions };
   }
+  // The current fleet from FTW Cloud: the newest closed day's reports, by
+  // version, integration and price zone. Every report counts, from one.
+  function renderCloudFleet(feed) {
+    const days = (feed && feed.days || []).filter((day) => typeof day.reports === 'number').sort((a, b) => a.date < b.date ? -1 : 1);
+    const newest = days[days.length - 1];
+    if (!newest) return false;
+    setText('fleet-title', 'Daily fleet reports');
+    setText('fleet-total', number(newest.reports));
+    setText('fleet-note', 'Reports on ' + newest.date + ', the newest closed UTC day. Every report counts. A report covers one box for one day; it is not a user or a unique box.');
+    setText('fleet-source', 'Source: FTW Cloud, read ' + age(feed.observed_at) + '. The archive from the retired relay is no longer shown.');
+    renderBars('fleet-chart', days.slice(-30).map((day) => ({ date: day.date, value: day.reports })), number);
+    const host = $('fleet-dimensions');
+    host.replaceChildren();
+    for (const [key, title] of [['ftw_versions', 'FTW versions'], ['drivers', 'Device integrations'], ['price_zones', 'Price zones']]) {
+      const values = Object.entries(newest[key] || {}).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+      if (!values.length) continue;
+      const group = node('div', undefined, 'dimension');
+      group.append(node('h3', title));
+      const list = node('div', undefined, 'chips');
+      for (const [label, count] of values.slice(0, 16)) list.append(node('span', dimensionLabel(key, String(label)) + ' · ' + number(count), 'chip'));
+      group.append(list);
+      host.append(group);
+    }
+    setText('fleet-dimension-note', 'Counts are reports on ' + newest.date + '. A driver with a version delivered readings that day; one without comes from FTW before v0.163.0. An integration type is not a physical device count.');
+    return true;
+  }
+
   function renderFleet(fleet, privateMode) {
     const view = privateMode ? privateFleet(fleet || {}) : (fleet || {});
     const note = $('fleet-note');
@@ -503,7 +555,8 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
   function dimensionLabel(key, label) {
     if (key !== 'drivers') return label;
     const names = { easee_cloud: 'Easee', growatt: 'Growatt', myuplink: 'myUplink', pixii: 'Pixii', sungrow: 'Sungrow' };
-    return names[label] || label.replaceAll('_', ' ');
+    const [name, version] = label.split('@');
+    return (names[name] || name.replaceAll('_', ' ')) + (version ? ' ' + version : '');
   }
 
   function renderRelay(relay) {
@@ -559,7 +612,7 @@ ${privateView ? opsScript : ''}  function renderPrivate(data) {
       renderLine('star-chart', aggregateStateHistory(data.github && data.github.history, 'stars', data.github && data.github.repositories));
       renderTraffic(data.github && data.github.traffic, data.github && data.github.repositories);
       renderSite(data.site);
-      renderFleet(data.fleet, data.mode === 'private');
+      if (data.mode === 'private' || !renderCloudFleet(data.fleet_current)) renderFleet(data.fleet, data.mode === 'private');
       if (data.mode === 'private') renderRelay(data.relay);
       ${privateView ? "if (data.mode === 'private') renderOps(data.cloud_ops);" : ''}
       if (data.mode === 'private') renderPrivate(data);
@@ -591,7 +644,7 @@ const styles = `
 [hidden]{display:none!important}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);min-height:100vh}a{color:inherit}.topbar{height:58px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,4vw,56px);position:sticky;top:0;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(16px);z-index:5}.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font:700 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em}.brand-mark{color:var(--fg)}.brand-slash{color:var(--muted)}.top-actions{display:flex;align-items:center;gap:16px;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}.mode{color:var(--fg);border:1px solid var(--line);padding:6px 8px;border-radius:2px}.muted{color:var(--dim)}main{width:min(1280px,calc(100% - 36px));margin:0 auto;padding:64px 0 72px}.hero{display:flex;justify-content:space-between;gap:48px;align-items:flex-end;margin-bottom:54px}.eyebrow{color:var(--dim);font:700 10px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.2em;margin:0 0 12px}h1{font-size:clamp(36px,5vw,72px);line-height:.98;letter-spacing:-.055em;max-width:800px;margin:0}h2{font-size:20px;letter-spacing:-.025em;margin:0}h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin:0 0 10px}.lede{color:var(--dim);font-size:17px;max-width:660px;line-height:1.5;margin:20px 0 0}.freshness{min-width:230px;display:grid;gap:8px}.freshness-item{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;font-size:12px;color:var(--dim)}.freshness-item strong{font-weight:500;color:var(--fg)}.dot{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}.dot.ok{background:var(--live);box-shadow:0 0 12px color-mix(in srgb,var(--live) 50%,transparent)}.dot.stale{background:var(--dim)}.dot.alarm{background:var(--alarm)}.dot.idle{background:var(--muted)}.notice{border:1px solid color-mix(in srgb,var(--alarm) 45%,transparent);background:color-mix(in srgb,var(--alarm) 12%,transparent);color:var(--fg);padding:14px 16px;margin-bottom:24px}.section-head,.panel-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px}.section-head{margin:0 0 16px}.section-copy{color:var(--dim);font-size:12px;line-height:1.5;max-width:560px;margin:0;text-align:right}.overview-grid,.metric-grid{display:grid;border-top:1px solid var(--line);border-left:1px solid var(--line);margin-bottom:28px}.overview-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.metric-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}.metric-card{background:color-mix(in srgb,var(--surface) 92%,transparent);min-height:154px;padding:22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column}.overview-card{min-height:142px}.metric-card>span,.mini-grid span{font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}.metric-card strong{font-size:42px;line-height:1;margin:auto 0 12px;letter-spacing:-.05em}.metric-card.status-card strong{font-size:30px;letter-spacing:-.035em}.metric-card small{color:var(--dim);font-size:12px;line-height:1.35}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}.panel{background:color-mix(in srgb,var(--surface) 94%,transparent);border:1px solid var(--line);padding:22px;margin:18px 0}.two-col>.panel{margin:0}.chart-panel{min-height:330px}.chart{height:235px;margin-top:24px}.chart svg{display:block;width:100%;height:100%;overflow:visible}h2{scroll-margin-top:90px}.mini-grid.usage-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.chart-panel .muted{font-size:11px}.chart-area{fill:color-mix(in srgb,var(--fg) 9%,transparent)}.chart-line{fill:none;stroke:var(--fg);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.bars{height:230px;display:flex;gap:4px;align-items:flex-end;margin-top:24px;border-bottom:1px solid var(--line);padding:0 2px}.bars.compact{height:150px}.bar-wrap{height:100%;flex:1;min-width:3px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}.bar{width:100%;max-width:28px;background:linear-gradient(to top,color-mix(in srgb,var(--fg) 32%,transparent),color-mix(in srgb,var(--fg) 80%,transparent));border-radius:2px 2px 0 0;min-height:2px}.bar.withheld{background:var(--muted)}.bar.h0{height:2%}.bar.h1{height:5%}.bar.h2{height:10%}.bar.h3{height:15%}.bar.h4{height:20%}.bar.h5{height:25%}.bar.h6{height:30%}.bar.h7{height:35%}.bar.h8{height:40%}.bar.h9{height:45%}.bar.h10{height:50%}.bar.h11{height:55%}.bar.h12{height:60%}.bar.h13{height:65%}.bar.h14{height:70%}.bar.h15{height:75%}.bar.h16{height:80%}.bar.h17{height:85%}.bar.h18{height:90%}.bar.h19{height:95%}.bar.h20{height:100%}.bar-wrap span{font-size:8px;color:var(--dim);height:12px;white-space:nowrap}.table-wrap{overflow-x:auto;margin-top:20px}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--dim);font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase;letter-spacing:.08em;padding:12px 14px;border-bottom:1px solid var(--line)}td{padding:15px 14px;border-bottom:1px solid var(--line);white-space:nowrap}td:first-child{font-weight:650}td a{text-decoration-color:var(--muted);text-underline-offset:3px}.repo-role{display:block;color:var(--dim);font-size:11px;font-weight:400;margin-top:4px}.numeric{font-variant-numeric:tabular-nums}.empty{color:var(--dim);padding:30px 4px;text-align:center}.panel-copy,.footnote{color:var(--dim);font-size:13px;line-height:1.5}.big-inline{font-size:28px;font-weight:700;letter-spacing:-.04em}.dimension-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:26px}.dimension{border-top:1px solid var(--line);padding-top:14px}.chips{display:flex;gap:7px;flex-wrap:wrap}.chip{font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg);background:var(--raised);border:1px solid var(--line);padding:6px 8px;border-radius:2px}.mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);margin-top:22px}.mini-grid>div{background:var(--raised);padding:18px;display:flex;flex-direction:column;gap:12px}.mini-grid strong{font-size:26px}.ranked-list,.status-list{list-style:none;padding:0;margin:18px 0 0}.ranked-list li{display:flex;justify-content:space-between;gap:18px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}.status-list li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:12px}footer{border-top:1px solid var(--line);padding:24px clamp(18px,4vw,56px);display:flex;justify-content:space-between;gap:20px;color:var(--dim);font-size:12px}footer a{color:var(--fg);text-underline-offset:3px}
 .mini-grid.site-grid{grid-template-columns:repeat(3,1fr)}
-.usage-subhead{margin:28px 0 0}
+.usage-subhead{margin:28px 0 0}.panel-head>.muted{white-space:nowrap}
 @media(max-width:1100px){.overview-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.hero{align-items:flex-start;flex-direction:column}.freshness{width:100%;grid-template-columns:repeat(2,1fr)}.section-head{align-items:flex-start;flex-direction:column}.section-copy{text-align:left}.overview-grid,.metric-grid{grid-template-columns:repeat(2,1fr)}.two-col{grid-template-columns:1fr}.dimension-grid{grid-template-columns:repeat(2,1fr)}.mini-grid,.mini-grid.usage-grid{grid-template-columns:repeat(2,1fr)}.mini-grid.site-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:560px){main{width:min(100% - 24px,1280px);padding-top:38px}.topbar{padding:0 12px}.top-actions #generated{display:none}.hero{margin-bottom:36px;gap:28px}h1{font-size:40px}.freshness{grid-template-columns:1fr}.metric-card{min-height:130px;padding:16px}.metric-card strong{font-size:34px}.panel{padding:16px}.dimension-grid{grid-template-columns:1fr}.mini-grid{grid-template-columns:1fr 1fr}.bars{gap:2px}footer{flex-direction:column;padding:20px 12px}}
@@ -627,7 +680,7 @@ const opsSection = `    <section id="ops-section" class="panel" aria-labelledby=
           <tbody id="ops-energy"></tbody>
         </table>
       </div>
-      <p class="footnote">A date shows once no report may name it, four days after it ends. Each report is one box's whole UTC day, sent without an id through an independent relay. Reports are not homes.</p>
+      <p class="footnote">A date shows once no report may name it, four days after it ends. Each report is one box's whole UTC day, sent without an id. Reports are not homes.</p>
     </section>
 
 `

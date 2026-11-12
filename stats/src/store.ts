@@ -1,5 +1,5 @@
 import type { AppEnv, FleetDay, FleetDimensions } from './types.ts'
-import { installationEstimate, type PublicFleetFeed } from './fleet.ts'
+import { fleetBattery, installationEstimate, type PublicFleetFeed } from './fleet.ts'
 import { energySummary, type PublicEnergyFeed } from './energy.ts'
 import { opsSummary } from './ops.ts'
 import { retentionCutoffs, utcDayCutoff } from './retention.ts'
@@ -22,6 +22,7 @@ interface GitHubRow {
   pushed_at: string | null
   latest_release: string | null
   latest_release_at: string | null
+  private: number | null
 }
 
 interface GitHubHistoryRow {
@@ -120,7 +121,7 @@ export async function dashboardData(
        SELECT repo, captured_hour, captured_at, stars, forks, watchers, open_prs,
               draft_prs, dependency_prs, open_issues, merged_prs_30d,
               closed_issues_30d, contributors, pushed_at, latest_release,
-              latest_release_at
+              latest_release_at, private
        FROM ranked WHERE rank = 1`
     ).all<GitHubRow>(),
     env.DB.prepare(
@@ -197,13 +198,19 @@ export async function dashboardData(
     .filter((row) => repoOrder.includes(row.repo))
     .sort((a, b) => repoOrder.indexOf(a.repo) - repoOrder.indexOf(b.repo))
     .map(githubRepository)
-  const githubHistory = history.results.filter((row) => repoOrder.includes(row.repo)).map((row) => ({
+  // Reach (stars, forks, repository traffic) counts the open-source
+  // repositories only: a private repository has no public visitors. Work
+  // (pull requests, issues, contributors) counts every repository. A
+  // repository whose visibility is not yet known counts as neither.
+  const openSource = repositories.filter((repo) => repo['private'] === false).map((repo) => repo['repo'] as string)
+  const closedSource = repositories.filter((repo) => repo['private'] === true).map((repo) => repo['repo'] as string)
+  const githubHistory = history.results.filter((row) => openSource.includes(row.repo)).map((row) => ({
     repo: row.repo,
     date: row.date,
     stars: row.stars,
     forks: row.forks,
   }))
-  const trafficDays = traffic.results.filter((row) => repoOrder.includes(row.repo)).map((row) => ({
+  const trafficDays = traffic.results.filter((row) => openSource.includes(row.repo)).map((row) => ({
     repo: row.repo,
     date: row.date,
     views: row.views,
@@ -215,7 +222,7 @@ export async function dashboardData(
   const minimum = publicMinimum(env.PUBLIC_MIN_REPORTS)
   const github = {
     repositories,
-    totals: githubTotals(repositories, githubHistory, trafficDays, nowMs),
+    totals: githubTotals(repositories, repositories.filter((repo) => openSource.includes(repo['repo'] as string)), githubHistory, trafficDays, nowMs),
     history: githubHistory,
     traffic: trafficDays,
     traffic_note: 'Unique counts are per repository and may count one person more than once.',
@@ -241,6 +248,8 @@ export async function dashboardData(
     generated_at: new Date(nowMs).toISOString(),
     coverage: {
       repositories: repoOrder,
+      open_source: openSource,
+      closed_source: closedSource,
       pending_repositories: repoOrder.filter((repo) => !repositories.some((row) => row['repo'] === repo)),
       cloud: { hostname: 'cloud.ftw.energy', state: usageState },
       native_app: { state: 'not_collected', meaning: 'App Store installs and app sessions are not collected' },
@@ -249,6 +258,7 @@ export async function dashboardData(
     freshness: { ...freshness, cloud_fleet: cloudFleet?.observed_at ?? null, usage: usage?.observed_at ?? null, cloud_energy: cloudEnergy?.observed_at ?? null },
     installation_estimate: installationEstimate(feed?.days ?? (fleetView['days'] as {date:string;reports:number|null}[] ?? []), nowMs, cloudFleet?.observed_at ?? freshness['fleet'] ?? null, feed ? 'cloud.ftw.energy' : 'retired relay archive'),
     fleet_current: feed,
+    fleet_battery: fleetBattery(feed),
     usage: { ...(usage ? JSON.parse(usage.view_json) as Record<string, unknown> : { minimum: 20 }), state: usageState },
     energy_reports: energySummary(cloudEnergy ? JSON.parse(cloudEnergy.view_json) as PublicEnergyFeed : null, nowMs),
     github,
@@ -362,11 +372,13 @@ function githubRepository(row: GitHubRow): Record<string, unknown> {
     pushed_at: row.pushed_at,
     latest_release: row.latest_release,
     latest_release_at: row.latest_release_at,
+    private: row.private === null ? null : row.private === 1,
   }
 }
 
 function githubTotals(
   repositories: Record<string, unknown>[],
+  openSource: Record<string, unknown>[],
   history: GitHubHistoryRow[],
   traffic: Array<{
     date: string
@@ -377,16 +389,18 @@ function githubTotals(
   }>,
   nowMs: number
 ): Record<string, unknown> {
-  const total = (key: string): number =>
-    repositories.reduce((sum, repo) => sum + (typeof repo[key] === 'number' ? (repo[key] as number) : 0), 0)
+  const sum = (repos: Record<string, unknown>[], key: string): number =>
+    repos.reduce((n, repo) => n + (typeof repo[key] === 'number' ? (repo[key] as number) : 0), 0)
+  const total = (key: string): number => sum(repositories, key)
+  const reach = (key: string): number => sum(openSource, key)
   const trafficCutoff = new Date(nowMs - 14 * 24 * 60 * 60_000).toISOString().slice(0, 10)
   const recentTraffic = traffic.filter((day) => day.date >= trafficCutoff)
   return {
-    stars: total('stars'),
-    stars_7d: changeForRepositories(history, repositories, 'stars', nowMs, 7),
-    forks: total('forks'),
-    forks_30d: changeForRepositories(history, repositories, 'forks', nowMs, 30),
-    watchers: total('watchers'),
+    stars: reach('stars'),
+    stars_7d: changeForRepositories(history, openSource, 'stars', nowMs, 7),
+    forks: reach('forks'),
+    forks_30d: changeForRepositories(history, openSource, 'forks', nowMs, 30),
+    watchers: reach('watchers'),
     open_prs: total('open_prs'),
     draft_prs: total('draft_prs'),
     dependency_prs: total('dependency_prs'),

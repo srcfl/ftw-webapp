@@ -30,6 +30,7 @@ export interface GitHubSnapshot {
   pushedAt: string | null
   latestRelease: string | null
   latestReleaseAt: string | null
+  private: boolean
 }
 
 export interface FleetDimensions {
