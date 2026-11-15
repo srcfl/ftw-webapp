@@ -66,6 +66,20 @@ export function slotAction(slot: PlanSlot): 'charge' | 'discharge' | 'idle' {
   return 'idle'
 }
 
+/** Within this of zero the battery and the meter count as still, as the phone's PlanGlance.idleW. */
+const SELL_W = 100
+
+/**
+ * The watts of a planned discharge that leave through the meter: what the
+ * home sells beyond its own use, up to what the battery gives. Zero while the
+ * battery charges, waits or only covers the home. The phone's
+ * PlanEntry.Slot.soldW, which its plan draws in the grid's magenta.
+ */
+export function soldW(slot: PlanSlot): number {
+  if (!(slot.batteryW < -SELL_W && slot.gridW < -SELL_W)) return 0
+  return Math.min(-slot.batteryW, -slot.gridW)
+}
+
 export interface PlanHeadline {
   text: string
   /** The slot the sentence is about, for highlighting. Null when general. */

@@ -1017,3 +1017,27 @@ describe('switching how the home is run', () => {
     expect(allow?.disabled).toBe(true)
   })
 })
+
+/* The timeline's battery bar in the phone's colours: gold for what the home
+ * keeps, then the grid's magenta for what it sells. Only full arbitrage lets
+ * the simulator push past the house into the grid, which it does through the
+ * evening peak. */
+describe("the timeline's battery colours", () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(MORNING)
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
+  })
+
+  it('marks the share the home sells, and only on a discharge', async () => {
+    const site = new SiteStore('test')
+    site.connect(new LoopbackCarrier(new SimBox({ now: () => MORNING, mode: 'planner_arbitrage' }), { latencyMs: 0 }))
+    render(Plan, { props: { site } })
+    const fills = (action: string) => [...document.querySelectorAll<HTMLElement>(`.timeline .bar[data-action='${action}'] .fill`)]
+    await vi.waitFor(() => expect(fills('discharge').length).toBeGreaterThan(0), { timeout: 2_000 })
+
+    const shares = fills('discharge').map((f) => Number.parseFloat(f.style.getPropertyValue('--sold')))
+    expect(shares.some((s) => s > 0), 'no discharge sold anything').toBe(true)
+    for (const s of shares) expect(s).toBeLessThanOrEqual(100)
+    for (const f of fills('charge')) expect(f.style.getPropertyValue('--sold')).toBe('')
+  })
+})

@@ -3,6 +3,7 @@ import {
   planHeadline,
   planBrief,
   slotAction,
+  soldW,
   reasonText,
   formatPrice,
   modeLabel,
@@ -53,6 +54,23 @@ describe('slotAction', () => {
     expect(slotAction(slot(0, -30))).toBe('idle')
     expect(slotAction(slot(0, 3000))).toBe('charge')
     expect(slotAction(slot(0, -3000))).toBe('discharge')
+  })
+})
+
+// The phone's PlanEntry.Slot.soldW, which its plan draws in the grid's
+// magenta (ftw-app appleApp/FTWKit PlanGlance.swift).
+describe('soldW', () => {
+  const at = (batteryW: number, gridW: number): PlanSlot => ({ ...slot(0, batteryW), gridW })
+
+  it('is what leaves the meter, up to what the battery gives', () => {
+    expect(soldW(at(-2000, 300)), 'covers the home').toBe(0)
+    expect(soldW(at(-2000, -400)), 'sells a part').toBe(400)
+    expect(soldW(at(-2000, -5000)), 'the sun sells the rest').toBe(2000)
+  })
+
+  it('is nothing while the battery charges or waits', () => {
+    expect(soldW(at(2000, -400))).toBe(0)
+    expect(soldW(at(-100, -900))).toBe(0)
   })
 })
 
