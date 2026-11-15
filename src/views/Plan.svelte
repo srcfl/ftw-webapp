@@ -14,7 +14,7 @@
   import { chartPrices, hasHole } from '$lib/state/price'
   import type { FtwPriceChartElement, FtwPriceChartWindow } from '$vendor/ftw/ftw-price-chart.js'
   import { activeCurrency, unitPerKwh } from '$vendor/ftw/price-units.js'
-  import { modeLabel, modeHelp, planHeadline, slotAction, reasonText, formatPrice } from '$lib/format/plan'
+  import { modeLabel, modeHelp, planHeadline, slotAction, soldW, reasonText, formatPrice } from '$lib/format/plan'
   import {
     clampSafetyK,
     exportSentence,
@@ -536,7 +536,11 @@
         <li class:now={nowMs >= s.startMs && nowMs < s.startMs + s.durationMs}>
           <span class="time num">{time(s.startMs)}</span>
           <span class="bar" data-action={action} aria-hidden="true">
-            <span class="fill" style:width="{(Math.abs(s.batteryW) / peakW) * 100}%"></span>
+            <span
+              class="fill"
+              style:width="{(Math.abs(s.batteryW) / peakW) * 100}%"
+              style:--sold={action === 'discharge' ? `${(soldW(s) / -s.batteryW) * 100}%` : null}
+            ></span>
           </span>
           <span class="what">
             {#if action === 'idle'}
@@ -880,8 +884,14 @@
   .bar[data-action='charge'] .fill {
     background: var(--energy-storage);
   }
+  /* As the phone's plan dial: gold for what the home keeps, from the start,
+     then the grid's magenta for what it sells, out to the bar's end. */
   .bar[data-action='discharge'] .fill {
-    background: var(--energy-gives);
+    background: linear-gradient(
+      to right,
+      var(--energy-gives) calc(100% - var(--sold, 0%)),
+      var(--energy-export) 0
+    );
   }
 
   .unit {
