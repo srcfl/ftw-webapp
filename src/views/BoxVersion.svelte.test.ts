@@ -12,7 +12,8 @@ import BoxVersion from './BoxVersion.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
-import { ROLE_VIEWER } from '$lib/protocol/messages'
+import { ROLE_VIEWER, type ApiReq } from '$lib/protocol/messages'
+import { decodeFrame } from '$lib/protocol/frame'
 
 vi.mock('$lib/identity/stepup', () => ({
   stepUp: vi.fn(async () => 'done'),
@@ -29,8 +30,26 @@ function open(role?: string) {
   // Short enough for a test, in the box's own order.
   Object.assign(box.update, { downloadMs: 1_000, checkMs: 500, shutdownMs: 500, restartMs: 2_000 })
   const site = new SiteStore('test')
-  site.connect(new LoopbackCarrier(box, { latencyMs: 0 }))
-  return { box, site }
+  const carrier = new LoopbackCarrier(box, { latencyMs: 0 })
+  site.connect(carrier)
+  return { box, site, carrier }
+}
+
+/** The wire drops as the update request goes out, so the box never gets
+ * it, and comes back a second later. */
+function loseTheUpdateRequest(box: SimBox, carrier: LoopbackCarrier) {
+  const receive = box.receive.bind(box)
+  let lost = false
+  box.receive = (bytes: Uint8Array) => {
+    const { t, b } = decodeFrame(bytes).envelope
+    if (!lost && t === 'api.req' && (b as ApiReq).path === '/api/version/update') {
+      lost = true
+      carrier.drop()
+      setTimeout(() => carrier.restore(), 1_000)
+      return
+    }
+    receive(bytes)
+  }
 }
 
 function text(): string {
@@ -197,6 +216,68 @@ describe('updating the box from the web app', () => {
     expect(document.querySelectorAll('button')).toHaveLength(0)
   })
 
+  it('offers the update again when the request never reached the box', async () => {
+    const { box, site, carrier } = open()
+    render(BoxVersion, { props: { site } })
+    await step(500)
+    loseTheUpdateRequest(box, carrier)
+
+    button(/Update FTW/)!.click()
+    await step(20_000)
+    expect(box.update.accepted, 'the request was sent again by itself').toBe(0)
+    expect(text()).not.toMatch(/Your box accepted the update\./)
+    expect(text()).toMatch(/Your box did not start the update\. Nothing has changed\./)
+    expect(button(/Update FTW/)).toBeDefined()
+
+    button(/Update FTW/)!.click()
+    await step(10_000)
+    expect(box.update.accepted).toBe(1)
+    expect(text()).toMatch(/v0\.165\.0-beta\.1 runs on your box\./)
+  })
+
+  it('keeps the button when the box answers 503 while it starts', async () => {
+    const { box, site } = open()
+    render(BoxVersion, { props: { site } })
+    await step(500)
+    // The status read before the request, then the request itself.
+    box.update.unavailable = 2
+
+    button(/Update FTW/)!.click()
+    await step(500)
+    expect(box.update.accepted).toBe(0)
+    expect(text(), 'a native box was taken for Docker').not.toMatch(/Docker/)
+    expect(text()).toMatch(/Your box is still starting\. Nothing has changed\. Try again in a moment\./)
+    expect(button(/Update FTW/)).toBeDefined()
+  })
+
+  it('reads again by itself when the first read finds the box starting', async () => {
+    const { box, site } = open()
+    box.update.unavailable = 1
+    render(BoxVersion, { props: { site } })
+    await step(500)
+    expect(text()).toMatch(/Reading your box…/)
+
+    await step(10_000)
+    expect(text()).toMatch(/Newer version ?v0\.165\.0-beta\.1/)
+    expect(button(/Update FTW/)).toBeDefined()
+  })
+
+  it('finds an update under way once a Core that wants a ceremony says', async () => {
+    const { box, site } = open()
+    box.update.checkNeedsStepUp = true
+    box.update.downloadMs = 4_000
+    render(BoxVersion, { props: { site } })
+    await step(500)
+    // Started on the box's own page.
+    box.update.start(null, (offMs, boot) => box.restart(offMs, boot))
+    button(/Check for a newer version/)!.click()
+    await step(500)
+    expect(text()).toMatch(/Your box accepted the update\.|Downloading v0\.165\.0-beta\.1/)
+    expect(button(/Update FTW/), 'the update the box runs was offered again').toBeUndefined()
+    await step(15_000)
+    expect(text()).toMatch(/v0\.165\.0-beta\.1 runs on your box\./)
+  })
+
   it('follows an update the box already runs when the screen opens', async () => {
     const { box, site } = open()
     box.update.downloadMs = 4_000
@@ -237,5 +318,41 @@ describe('opened from "A newer FTW is ready"', () => {
     expect(scrolled).toHaveBeenCalledOnce()
     expect((scrolled.mock.contexts[0] as HTMLElement).id).toBe('box-version')
     expect(location.hash).toBe('#/home')
+  })
+
+  it('reads the version again, since the notice may be newer than the screen', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    Element.prototype.scrollIntoView = vi.fn()
+    const { box, site } = open()
+    box.update.latest = box.update.current
+    render(BoxVersion, { props: { site } })
+    await step(500)
+    expect(text()).toMatch(/FTW is up to date\./)
+
+    // A release appears, and its notice is tapped while the screen is open.
+    box.update.latest = 'v0.165.0-beta.1'
+    history.replaceState(null, '', '/#/home?version')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await step(500)
+    expect(text()).toMatch(/Newer version ?v0\.165\.0-beta\.1/)
+    expect(button(/Update FTW/)).toBeDefined()
+  })
+
+  it('leaves the address alone once the owner has gone elsewhere', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    history.replaceState(null, '', '/#/home?version')
+    const { site } = open()
+    render(BoxVersion, { props: { site } })
+    await step(200)
+
+    history.replaceState(null, '', '/#/plan')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await step(4_000)
+    expect(scrolled, 'a hidden screen scrolled').not.toHaveBeenCalled()
+    expect(location.hash).toBe('#/plan')
   })
 })

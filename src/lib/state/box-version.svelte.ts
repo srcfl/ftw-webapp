@@ -317,6 +317,15 @@ export type Phase =
   | { kind: 'oldBox' }
 
 const FOLLOW_MS = 2_000
+/** Reads of the box's status, with the session up, that show no run of
+ * this request before it counts as one the box never started. The box
+ * writes the run's status before it answers, so the first read after a
+ * reconnect already shows it; three allow for a read that overtook it. */
+const UNSEEN_READS = 3
+/** The first wait before reading again after the box could not answer,
+ * doubled each time up to the last. */
+const RETRY_FIRST_MS = 5_000
+const RETRY_LAST_MS = 60_000
 
 export class BoxVersion {
   phase = $state.raw<Phase>({ kind: 'unknown' })
@@ -333,6 +342,10 @@ export class BoxVersion {
   #loading = false
   #wasStreaming = false
   #stopped = false
+  /** Status reads since the request that showed no run of it. */
+  #unseen = 0
+  #retry: ReturnType<typeof setTimeout> | null = null
+  #retryMs = RETRY_FIRST_MS
 
   constructor(site: SiteStore) {
     this.#site = site
@@ -380,14 +393,20 @@ export class BoxVersion {
     this.#loading = true
     try {
       await this.#read(false)
-      if (this.run !== null || this.phase.kind !== 'native') return
-      const status = await this.#status().catch(() => null)
-      if (status && inFlight(status)) {
-        this.run = { target: status.target, from: this.running ?? '', startedAt: status.startedAt, prior: null, status, sending: false, outcome: null }
-        this.#follow()
-      }
+      await this.#followRunning()
     } finally {
       this.#loading = false
+    }
+  }
+
+  /** Follow an update the box already runs, from its page or another
+   * phone, once the check says the box updates itself. */
+  async #followRunning(): Promise<void> {
+    if (this.run !== null || this.phase.kind !== 'native') return
+    const status = await this.#status().catch(() => null)
+    if (this.run === null && status && inFlight(status)) {
+      this.run = { target: status.target, from: this.running ?? '', startedAt: status.startedAt, prior: null, status, sending: false, outcome: null }
+      this.#follow()
     }
   }
 
@@ -403,6 +422,7 @@ export class BoxVersion {
         return
       }
       await this.#read(true)
+      await this.#followRunning()
     } finally {
       this.busy = false
     }
@@ -423,10 +443,13 @@ export class BoxVersion {
         this.phase = { kind: 'oldBox' }
         this.problem = null
       } else {
-        // Starting, or a handler that failed: the next look asks again.
+        // Starting, or a handler that failed: read again in a while.
         this.#readAtMs = null
         this.problem = statusHelp(status, null)
+        this.#retryLater()
+        return
       }
+      this.#answered()
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.detail.code === 'E_NEEDS_STEP_UP' && !proof) {
@@ -441,7 +464,27 @@ export class BoxVersion {
         return
       }
       this.problem = "Your box didn't answer. Still trying."
+      this.#retryLater()
     }
+  }
+
+  /** The box answered: the next failure waits the shortest time again. */
+  #answered(): void {
+    if (this.#retry !== null) clearTimeout(this.#retry)
+    this.#retry = null
+    this.#retryMs = RETRY_FIRST_MS
+  }
+
+  /** Read again once the box may answer, while the session streams; the
+   * view reads anyway when the session comes back. */
+  #retryLater(): void {
+    if (this.#stopped || this.#retry !== null) return
+    const wait = this.#retryMs
+    this.#retryMs = Math.min(wait * 2, RETRY_LAST_MS)
+    this.#retry = setTimeout(() => {
+      this.#retry = null
+      void this.load(0)
+    }, wait)
   }
 
   /** Who updates FTW, on a box that does not update itself. */
@@ -489,6 +532,7 @@ export class BoxVersion {
     this.busy = true
     this.problem = null
     this.#generation += 1
+    this.#unseen = 0
     const from = this.running ?? ''
     this.run = { target, from, startedAt: null, prior: null, status: null, sending: true, outcome: null }
     try {
@@ -545,7 +589,11 @@ export class BoxVersion {
           return
         }
         if (err.status === 503) {
-          this.phase = { kind: 'host', host: await this.#host() }
+          // Only "self-update disabled" says something else updates FTW;
+          // any other 503 is a native box whose API is starting. The check
+          // tells the two apart.
+          await this.#read(false)
+          if (this.phase.kind !== 'host') this.problem = 'Your box is still starting. Nothing has changed. Try again in a moment.'
           return
         }
         // 409 or 502: read again, so the row says why from the box's own
@@ -593,6 +641,16 @@ export class BoxVersion {
         await this.#read(false)
         return
       }
+    } else if (read && run.startedAt === null && !run.sending && ++this.#unseen >= UNSEEN_READS) {
+      // The box answers, and no run of this request is there: it never got
+      // it, or refused it with the answer lost. Nothing is sent again; the
+      // button is back for the owner to press.
+      this.run = null
+      await this.#read(false)
+      if (mine === this.#generation && this.run === null) {
+        this.problem = 'Your box did not start the update. Nothing has changed.'
+      }
+      return
     }
     this.#follow()
   }
@@ -620,6 +678,8 @@ export class BoxVersion {
   stop(): void {
     this.#stopped = true
     this.#cancel()
+    if (this.#retry !== null) clearTimeout(this.#retry)
+    this.#retry = null
   }
 }
 

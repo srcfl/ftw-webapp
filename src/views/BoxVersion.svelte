@@ -67,11 +67,15 @@
    * frame, since a window brought forward from a notification may not paint
    * frames yet.
    */
+  const versionAsked = () => /^#\/home\?(?:.*&)?version(?:&|=|$)/.test(location.hash)
   let asked = $state(false)
   let heading = $state<HTMLElement | null>(null)
   onMount(() => {
     const read = () => {
-      if (/^#\/home\?(?:.*&)?version(?:&|=|$)/.test(location.hash)) asked = true
+      // Leaving for another screen drops a scroll still waiting.
+      asked = versionAsked()
+      // The notice may be newer than what the screen read: ask the box now.
+      if (asked) void version.load(0)
     }
     read()
     window.addEventListener('hashchange', read)
@@ -82,6 +86,12 @@
     if (!asked || !el) return
     let tries = 0
     let timer = setTimeout(function look() {
+      // The shell keeps this screen mounted when hidden; the address it was
+      // asked with must still be the one shown.
+      if (!versionAsked()) {
+        asked = false
+        return
+      }
       if (el.offsetParent === null && ++tries < 60) {
         timer = setTimeout(look, 50)
         return

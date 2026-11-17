@@ -18,6 +18,7 @@ export interface SimAnswer {
 export type SimRestart = (offMs: number, boot: () => void) => void
 
 const DISABLED: SimAnswer = { status: 503, body: { error: 'self-update disabled' } }
+const STARTING: SimAnswer = { status: 503, body: { error: 'the box is still starting' } }
 
 export class SimUpdate {
   install: SimInstall = 'native'
@@ -56,6 +57,10 @@ export class SimUpdate {
   record: Record<string, unknown> = { state: 'idle' }
   /** How many update requests the box accepted, for a test to look at. */
   accepted = 0
+  /** How many more version requests answer a bare 503, as a route does in
+   * the seconds after Core starts. Not "self-update disabled": the box is
+   * native, just not ready to answer. */
+  unavailable = 0
 
   #now: () => number
 
@@ -68,6 +73,7 @@ export class SimUpdate {
   }
 
   check(): SimAnswer {
+    if (this.#notYet()) return STARTING
     if (this.install !== 'native') return DISABLED
     return {
       status: 200,
@@ -89,8 +95,15 @@ export class SimUpdate {
   }
 
   statusAnswer(): SimAnswer {
+    if (this.#notYet()) return STARTING
     if (this.install !== 'native') return DISABLED
     return { status: 200, body: this.record }
+  }
+
+  #notYet(): boolean {
+    if (this.unavailable <= 0) return false
+    this.unavailable -= 1
+    return true
   }
 
   components(): SimAnswer {
@@ -103,6 +116,7 @@ export class SimUpdate {
 
   /** The POST, refused as Core refuses it, or accepted with 202 and run. */
   start(body: { retry?: unknown } | null, restart: SimRestart): SimAnswer {
+    if (this.#notYet()) return STARTING
     if (this.install !== 'native') return DISABLED
     if (!this.updateAvailable) {
       return { status: 409, body: { error: 'no newer native release is available on this channel' } }
