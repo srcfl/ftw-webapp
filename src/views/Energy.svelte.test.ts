@@ -9,8 +9,9 @@
  * back. There is no reload button in this app; healing is the code's job.
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/svelte'
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import { tick } from 'svelte'
 import Energy from './Energy.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
@@ -24,13 +25,21 @@ function text(): string {
 }
 
 /**
- * The chart, once it exists.
+ * The chart chunk is a real `import()`. Fake timers advance a clock; they
+ * do not wait for disk. A cold load on a busy runner used to spin 100 fake
+ * ticks instantly and throw "the chart was never drawn" with every other
+ * test still green. Load it once on real time so `{#await}` is cache.
+ */
+beforeAll(async () => {
+  await import('$vendor/ftw/ftw-bar-chart.js')
+})
+
+/**
+ * The chart, once it exists and has been fed.
  *
- * The component is fetched with a dynamic import so it never sits on the path
- * to a first frame, and how many turns of the microtask queue that costs is
- * not a fixed number — it depends on whether the module was already in the
- * cache from an earlier test. A single advance passed on one run and failed on
- * the next, which is worse than either.
+ * The view still `{#await}`s the chunk — that is the product path — and
+ * `bind:this` plus the `$effect` that writes `.data` take a tick after the
+ * element lands.
  */
 async function chartWhenDrawn(): Promise<HTMLElement & { data: { value: number }[] }> {
   for (let i = 0; i < 100; i++) {
@@ -38,6 +47,7 @@ async function chartWhenDrawn(): Promise<HTMLElement & { data: { value: number }
       | (HTMLElement & { data: { value: number }[] })
       | null
     if (el?.data?.length) return el
+    await tick()
     await vi.advanceTimersByTimeAsync(20)
   }
   throw new Error('the chart was never drawn')
@@ -45,7 +55,7 @@ async function chartWhenDrawn(): Promise<HTMLElement & { data: { value: number }
 
 describe('the energy screen', () => {
   afterEach(() => {
-    document.body.replaceChildren()
+    cleanup()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
