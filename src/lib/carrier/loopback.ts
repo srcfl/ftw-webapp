@@ -28,6 +28,7 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
   #latencyMs: number
   #status: CarrierStatus = { phase: 'connecting' }
   #unsubscribe: (() => void) | null = null
+  #unrestart: (() => void) | null = null
   #timers = new Set<ReturnType<typeof setTimeout>>()
 
   constructor(box: SimBox, opts: LoopbackOptions = {}) {
@@ -38,6 +39,12 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
 
     this.#listen()
     this.#open()
+    // The box restarting drops the wire, and the carrier dials again once
+    // the box is back, the way the relay carrier redials.
+    this.#unrestart = box.onRestart((offMs) => {
+      this.drop('box restarting')
+      setTimeout(() => this.restore(), offMs)
+    })
   }
 
   get rttMs(): number | null {
@@ -57,6 +64,8 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
     if (this.#status.phase === 'closed') return
 
     this.#cut(reason, false)
+    this.#unrestart?.()
+    this.#unrestart = null
     this.clearHandlers()
   }
 

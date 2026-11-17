@@ -141,7 +141,7 @@ function codeFromBody(body: Uint8Array): string | null {
  * cannot send on this path is a sentence nobody will ever read and a claim
  * about the box that is not true — `statusHelp` has the 503 instead.
  */
-function refusalHelp(code: string, args?: Record<string, unknown>): string {
+export function refusalHelp(code: string, args?: Record<string, unknown>): string {
   switch (code) {
     case 'E_UNKNOWN_OP':
       // Nothing on the box claims this path, so its router handed the request
@@ -194,7 +194,7 @@ function refusalHelp(code: string, args?: Record<string, unknown>): string {
  * which the session refuses as E_UNKNOWN_OP before any handler runs. So a 404
  * arriving here always means the handler ran and the THING was not there.
  */
-function statusHelp(status: number, code: string | null): string {
+export function statusHelp(status: number, code: string | null): string {
   if (code === 'E_LAST_OWNER_PROTECTED') {
     return 'Someone has to own this home, so the last owner cannot be removed.'
   }

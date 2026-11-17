@@ -34,6 +34,7 @@ import { roleHasScope } from '$lib/protocol/contract'
 import { wireBytes } from '$lib/protocol/frame'
 import { buildEnrollmentUrl } from '$lib/identity/enrollment'
 import { encodeBase64url } from '$lib/identity/base64url'
+import type { SimRestart, SimUpdate } from './update'
 /**
  * The rule types the box's notifications engine knows — the catalogue kinds
  * plus the engine's own older events. The box's list, not the app's: an app
@@ -125,9 +126,15 @@ const ROUTES: Record<string, RouteFacts> = {
   'DELETE /api/app-link/devices/{id}': { tier: 'configure' },
   'PATCH /api/app-link/devices/{id}': { tier: 'configure' },
   // Both are GETs, and neither is a read: one sweeps the home network, the
-  // other goes out to the update server.
+  // other goes out to the update server. The check needs no ceremony since
+  // srcfl/ftw#2027: a phone asks it to say whether a newer Core exists.
   'GET /api/scan': { tier: 'configure' },
-  'GET /api/version/check': { tier: 'configure' },
+  'GET /api/version/check': { tier: 'configure', noStepUp: true },
+  // Installing that Core keeps its ceremony. Its progress is a read, as the
+  // box's own page polls it.
+  'POST /api/version/update': { tier: 'configure' },
+  'GET /api/version/update/status': { tier: 'read' },
+  'GET /api/components': { tier: 'read' },
   'POST /api/config': { tier: 'configure', replacesAll: true },
 
   // Energy, or control of what moves it.
@@ -275,6 +282,9 @@ export interface SimApiOptions {
   liveReading?: () => Reading | null
   /** GET /api/planner/prefs, as the box currently holds it. */
   plannerPrefs?: () => Record<string, unknown>
+  /** The box's updater, and how it restarts onto a new version. */
+  update?: SimUpdate
+  restart?: SimRestart
 }
 
 const DAY_MS = 86_400_000
@@ -312,6 +322,10 @@ const text = new TextEncoder()
 
 function forbidden(): ApiAnswer {
   return json(403, { error: 'this phone is not allowed to see that' })
+}
+
+function answer(a: { status: number; body: unknown }): ApiAnswer {
+  return json(a.status, a.body)
 }
 
 function json(status: number, value: unknown): ApiAnswer {
@@ -356,6 +370,19 @@ export class SimApi {
   /** How many times this box was asked to restart, for a test to look at. */
   #restarts = 0
   #plannerPrefs?: () => Record<string, unknown>
+
+  /**
+   * Whether a configure call needs the ceremony. False only in the public
+   * demo, and settable so a person reviewing the update in a browser without
+   * a passkey can reach the button's far side.
+   */
+  get requireStepUp(): boolean {
+    return this.#opts.requireStepUp !== false
+  }
+
+  set requireStepUp(on: boolean) {
+    this.#opts = { ...this.#opts, requireStepUp: on }
+  }
 
   constructor(opts: SimApiOptions) {
     this.#opts = opts
@@ -464,7 +491,11 @@ export class SimApi {
     // The box's own file server, which this session does not carry.
     if (!matched) return { code: 'E_UNKNOWN_OP', args: { t: 'api.req', field: 'path' } }
 
-    const { tier, cmdOp, replacesAll, noStepUp } = matched.facts
+    const { tier, cmdOp, replacesAll } = matched.facts
+    // An older Core priced the version check with the ceremony.
+    const noStepUp =
+      matched.facts.noStepUp === true &&
+      !(matched.pattern === 'GET /api/version/check' && this.#opts.update?.checkNeedsStepUp === true)
 
     switch (tier) {
       case 'read':
@@ -579,6 +610,20 @@ export class SimApi {
     if (route === 'POST /api/restart') {
       this.#restarts += 1
       return json(202, { status: 'restarting' })
+    }
+
+    const update = this.#opts.update
+    if (update && route === 'GET /api/version/check') return answer(update.check())
+    if (update && route === 'GET /api/version/update/status') return answer(update.statusAnswer())
+    if (update && route === 'GET /api/components') return answer(update.components())
+    if (update && route === 'POST /api/version/update') {
+      let body: { retry?: unknown } | null = null
+      try {
+        if (req.body && req.body.length > 0) body = JSON.parse(new TextDecoder().decode(req.body))
+      } catch {
+        return json(400, { error: 'invalid JSON' })
+      }
+      return answer(update.start(body, this.#opts.restart ?? (() => {})))
     }
 
     // A real read whose answer this session cannot carry. Refused by class at
