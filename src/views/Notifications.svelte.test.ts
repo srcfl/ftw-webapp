@@ -177,7 +177,7 @@ describe('the notifications section', () => {
 
     // The sim's history rows, rendered as the box worded them at send time.
     expect(text()).toContain('Car charged')
-    expect(text()).toContain('Your box updated itself')
+    expect(text()).toContain('FTW is updated')
   })
 
   it('saves released toggles directly and keeps later changes made during the first write', async () => {
@@ -188,10 +188,11 @@ describe('the notifications section', () => {
     render(Notifications, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
     const boxes = [...document.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
-    // Seven opt-in kinds, then the two FTW Cloud notices the box seeds on.
-    expect(boxes.length).toBe(9)
-    expect(boxes.slice(0, 7).every(b => !b.checked)).toBe(true)
-    expect(boxes.slice(7).every(b => b.checked)).toBe(true)
+    // Seven opt-in kinds, and three the box seeds on: a newer FTW (fifth, in
+    // the catalogue's order) and the two FTW Cloud notices (last).
+    expect(boxes.length).toBe(10)
+    const seededOn = new Set([4, 8, 9])
+    expect(boxes.map((b, i) => b.checked === seededOn.has(i)).every(Boolean)).toBe(true)
     boxes[0]!.click()
     await vi.advanceTimersByTimeAsync(1)
     expect(text()).toContain('Saving…')

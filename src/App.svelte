@@ -416,6 +416,12 @@
     window.addEventListener('online', onOnline)
     window.addEventListener('pageshow', onPageShow)
     const unlisten = router.listen()
+    // A tap on "A newer FTW is ready" while the app is open: the Box screen,
+    // at the box's version. The Box view scrolls there itself.
+    const onWorkerMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'ftw-open-version') location.hash = '#/home?version'
+    }
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
     const nav = navigator as Navigator & { standalone?: boolean }
     // These flags exist only in the Vite development build. They make the
     // two touch-only states renderable in a desktop browser review.
@@ -472,6 +478,7 @@
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('pageshow', onPageShow)
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
       unlisten()
       mounted = false
       cancelAnimationFrame(warmFrame)
