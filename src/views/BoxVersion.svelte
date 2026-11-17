@@ -13,7 +13,7 @@
   $lib/state/box-version, with tests.
 -->
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
   import {
     BoxVersion,
@@ -58,6 +58,41 @@
   const showButton = $derived(target !== null && (run === null || run.outcome !== null))
 
   const GLYPH = { waiting: '○', now: '◉', done: '✓', failed: '✕' } as const
+
+  /**
+   * A tap on "A newer FTW is ready" lands here as #/home?version. The screen
+   * then scrolls to the version once it is both drawn and shown: the shell
+   * mounts a panel hidden and restores its scroll as it shows it, so the
+   * scroll waits until the heading can be seen. A timer, not an animation
+   * frame, since a window brought forward from a notification may not paint
+   * frames yet.
+   */
+  let asked = $state(false)
+  let heading = $state<HTMLElement | null>(null)
+  onMount(() => {
+    const read = () => {
+      if (/^#\/home\?(?:.*&)?version(?:&|=|$)/.test(location.hash)) asked = true
+    }
+    read()
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  })
+  $effect(() => {
+    const el = heading
+    if (!asked || !el) return
+    let tries = 0
+    let timer = setTimeout(function look() {
+      if (el.offsetParent === null && ++tries < 60) {
+        timer = setTimeout(look, 50)
+        return
+      }
+      el.scrollIntoView({ block: 'start' })
+      asked = false
+      // The address goes back to the plain screen, so a reload does not jump.
+      history.replaceState(null, '', location.pathname + location.search + '#/home')
+    }, 50)
+    return () => clearTimeout(timer)
+  })
 </script>
 
 {#snippet words(text: string)}
@@ -66,7 +101,7 @@
 
 {#if running || site.heardFromBox}
   <hr />
-  <h2 id="box-version">FTW on your box</h2>
+  <h2 id="box-version" bind:this={heading}>FTW on your box</h2>
   <dl>
     {#if running}
       <div><dt>Runs now</dt><dd class="num whole">{running}</dd></div>

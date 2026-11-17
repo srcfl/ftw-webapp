@@ -125,6 +125,7 @@ sw.addEventListener('push', (event) => {
   let title = 'Something happened at home'
   let body = 'Open the app to see what.'
   let loadpointId: string | undefined
+  let version = false
   try {
     const payload = event.data?.json() as { title?: unknown; body?: unknown; kind?: unknown; loadpoint_id?: unknown } | null
     if (payload && typeof payload.title === 'string' && payload.title !== '') {
@@ -133,11 +134,15 @@ sw.addEventListener('push', (event) => {
       if (typeof payload.kind === 'string' && payload.kind.startsWith('charging.')) {
         loadpointId = chargerId(payload.loadpoint_id)
       }
+      // A newer FTW: the tap opens the version on the Box screen, where its
+      // owner can update. A fixed place, never a URL from the push.
+      version = payload.kind === 'update.available'
     }
   } catch {
     /* Not the JSON it claimed to be. The generic sentence stands. */
   }
-  event.waitUntil(sw.registration.showNotification(title, { body, ...(loadpointId ? { data: { loadpointId } } : {}) }))
+  const data = loadpointId ? { loadpointId } : version ? { version: true } : null
+  event.waitUntil(sw.registration.showNotification(title, { body, ...(data ? { data } : {}) }))
 })
 
 sw.addEventListener('notificationclick', (event) => {
@@ -145,16 +150,23 @@ sw.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const loadpointId = chargerId(event.notification.data?.loadpointId)
+      const version = event.notification.data?.version === true
       const open = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })
       if (open[0]) {
         if (loadpointId) open[0].postMessage({ type: 'ftw-open-charger', loadpointId })
+        else if (version) open[0].postMessage({ type: 'ftw-open-version' })
         await open[0].focus()
       } else {
-        await sw.clients.openWindow(loadpointId ? '/#/now?charger=' + encodeURIComponent(loadpointId) : '/')
+        await sw.clients.openWindow(
+          loadpointId ? '/#/now?charger=' + encodeURIComponent(loadpointId) : version ? VERSION_HASH_URL : '/'
+        )
       }
     })()
   )
 })
+
+/** The Box screen, scrolled to the box's version. */
+const VERSION_HASH_URL = '/#/home?version'
 
 function chargerId(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined

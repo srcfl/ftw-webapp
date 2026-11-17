@@ -214,3 +214,28 @@ describe('updating the box from the web app', () => {
     expect(text()).toMatch(/v0\.165\.0-beta\.1 runs on your box\./)
   })
 })
+
+describe('opened from "A newer FTW is ready"', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+    history.replaceState(null, '', '/')
+    vi.useRealTimers()
+  })
+
+  it('scrolls to the version, then puts the address back', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    history.replaceState(null, '', '/#/home?version')
+    const { site } = open()
+    render(BoxVersion, { props: { site } })
+    // jsdom lays nothing out, so the heading never reads as shown and the
+    // screen scrolls when its wait runs out.
+    await step(4_000)
+
+    expect(scrolled).toHaveBeenCalledOnce()
+    expect((scrolled.mock.contexts[0] as HTMLElement).id).toBe('box-version')
+    expect(location.hash).toBe('#/home')
+  })
+})

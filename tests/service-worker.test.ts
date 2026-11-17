@@ -283,6 +283,20 @@ describe('charging notifications open the right charger', () => {
     expect(focus).toHaveBeenCalledOnce()
     expect(worker.opened).toEqual([])
   })
+  it('opens the box’s version for a newer FTW, cold and warm', async () => {
+    const worker = await activate('charging')
+    await worker.push(JSON.stringify({ title: 'A newer FTW is ready', body: 'v0.165.0 is ready.', kind: 'update.available' }))
+    expect(await worker.clickNotification(worker.notificationData[0])).toBe(true)
+    expect(worker.opened).toEqual(['/#/home?version'])
+
+    const warm = await activate('charging')
+    const postMessage = vi.fn(), focus = vi.fn(async () => {})
+    warm.windows.push({ focused: false, postMessage, focus })
+    await warm.clickNotification({ version: true })
+    expect(postMessage).toHaveBeenCalledWith({ type: 'ftw-open-version' })
+    expect(focus).toHaveBeenCalledOnce()
+    expect(warm.opened).toEqual([])
+  })
   it('never follows a URL supplied by a push', async () => {
     const worker = await activate('charging')
     await worker.push(JSON.stringify({ title: 'Update', kind: 'update.installed', loadpoint_id: 'garage', url: 'https://untrusted.invalid/' }))

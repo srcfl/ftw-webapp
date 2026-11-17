@@ -51,6 +51,7 @@ const RULE_TYPES = [
   'charging.session_complete',
   'charging.interrupted',
   'charging.goal_at_risk',
+  'update.available',
   'update.installed',
   'driver.offline',
   'fuse.over_limit',
@@ -59,8 +60,9 @@ const RULE_TYPES = [
 ]
 
 /** The box seeds these on: each says the house started or stopped sending a
- * readable copy to FTW Cloud, which every owner should hear unasked. */
-const ON_BY_DEFAULT = new Set(['cloud.granted', 'cloud.revoked'])
+ * readable copy to FTW Cloud, which every owner should hear unasked, or that
+ * a newer FTW is ready, once per version (srcfl/ftw#2033). */
+const ON_BY_DEFAULT = new Set(['cloud.granted', 'cloud.revoked', 'update.available'])
 
 /**
  * How much a route costs before it runs. Four, not three.
@@ -423,7 +425,7 @@ export class SimApi {
 
   /**
    * The default rule set exactly as the box seeds it: every kind disabled
-   * but the two FTW Cloud notices.
+   * but the two FTW Cloud notices and a newer FTW.
    * The thresholds exist so a partial PUT entry would visibly wipe them —
    * the trap the app's whole-entry rule guards against.
    */
@@ -990,8 +992,8 @@ export class SimApi {
         },
         {
           kind: 'update.installed',
-          title: 'Your box updated itself',
-          body: 'Now running v2026.31.2. Everything came back on its own.',
+          title: 'FTW is updated',
+          body: 'Your box now runs v0.164.0-beta.1. Everything came back after the restart.',
           at_ms: now - 2 * DAY_MS,
         },
       ],
