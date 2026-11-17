@@ -23,6 +23,11 @@
   Nothing else may be set here. The next switch someone wants to add is how
   this becomes the settings screen the app does not have.
 
+  Two acts on the box itself sit here too, because this is the screen that
+  names it, and neither is a preference: Restart, for a device that is stuck,
+  and the version it runs with, on a native box, the one button that installs
+  a newer one when its owner says so.
+
   The two halves of leaving are kept apart on purpose. Signing out clears this
   phone; it does not tell the box to stop trusting it. Nothing on the wire can
   say that: the app protocol sends hello, sub, three queries and one command,
@@ -39,6 +44,7 @@
   import Access from '$views/Access.svelte'
   import Notifications from '$views/Notifications.svelte'
   import Restart from '$views/Restart.svelte'
+  import BoxVersion from '$views/BoxVersion.svelte'
 
   interface Props {
     site: SiteStore
@@ -173,7 +179,6 @@
     return Intl.DateTimeFormat().resolvedOptions().timeZone || named
   }
 
-  const build = $derived(site.session.box?.build ?? null)
   const timeZone = $derived(displayTimeZone(site.session.box?.tz))
   const appBuiltOn = new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
@@ -239,9 +244,6 @@
     <div><dt>Web app version</dt><dd class="num">{__APP_VERSION__}</dd></div>
     <div><dt>Build date</dt><dd><time datetime={__APP_BUILT_AT__}>{appBuiltOn}</time></dd></div>
     <div><dt>Build</dt><dd class="num">{__APP_BUILD__}</dd></div>
-    {#if build}
-      <div><dt>Software</dt><dd class="num">{build}</dd></div>
-    {/if}
     {#if timeZone}
       <div><dt>Time zone</dt><dd>{timeZone}</dd></div>
     {/if}
@@ -255,6 +257,10 @@
       <div><dt>This phone</dt><dd class="num">{deviceId}</dd></div>
     {/if}
   </dl>
+
+  <!-- What the box runs, and on a native box a newer version with the one
+       button that installs it. Draws its own rule. -->
+  <BoxVersion {site} />
 
   <hr />
 

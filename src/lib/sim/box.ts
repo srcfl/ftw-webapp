@@ -59,6 +59,7 @@ import {
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
 import { SimApi, evPluggedIn } from './api'
+import { SimUpdate } from './update'
 import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN } from '$lib/protocol/contract'
 import { buildPlan, priceAt, importTotalMinor, SIM_VAT_PCT } from './planner'
 import {
@@ -392,6 +393,11 @@ export class SimBox {
   #role: Role
   #scopes: string[] | null
   #api: SimApi
+  /** The box's updater: what it runs, what is newer, and how a run goes. */
+  readonly update: SimUpdate
+  /** The process is gone for a restart. Frames sent meanwhile are lost. */
+  #down = false
+  #restartListeners = new Set<(offMs: number) => void>()
   /**
    * The request the passthrough is serving, if any.
    *
@@ -419,7 +425,10 @@ export class SimBox {
     this.tz = opts.tz ?? 'Europe/Stockholm'
     this.#cloud = opts.cloud
     if (opts.mode && MODE_KEYS.includes(opts.mode)) this.#mode = opts.mode
+    this.update = new SimUpdate(this.#now)
     this.#api = new SimApi({
+      update: this.update,
+      restart: (offMs, boot) => this.restart(offMs, boot),
       house: this.house,
       now: this.#now,
       ceilingW: this.#ceilingW,
@@ -505,8 +514,36 @@ export class SimBox {
     return () => this.#out.delete(handler)
   }
 
+  /**
+   * Hear when the box goes away for a restart, and for how long. A carrier
+   * drops its wire and dials again after that, as one does in the field.
+   */
+  onRestart(handler: (offMs: number) => void): () => void {
+    this.#restartListeners.add(handler)
+    return () => this.#restartListeners.delete(handler)
+  }
+
+  /**
+   * The process stops and starts again: every session drops, the box is
+   * gone for `offMs`, then `boot` runs as the next Core's first act and the
+   * box answers again with a fresh uptime.
+   */
+  restart(offMs: number, boot: () => void = () => {}): void {
+    this.#down = true
+    this.#subscribed = false
+    // Up before any carrier dials back in, as the next Core is listening by
+    // the time a phone's redial reaches it.
+    setTimeout(() => {
+      boot()
+      this.#startedAtMs = this.#now()
+      this.#down = false
+    }, offMs)
+    for (const listener of this.#restartListeners) listener(offMs)
+  }
+
   /** Deliver a frame from the client. */
   receive(bytes: Uint8Array): void {
+    if (this.#down) return
     let frame: Frame
     try {
       frame = decodeFrame(bytes)
@@ -566,7 +603,7 @@ export class SimBox {
 
   /** Advance one telemetry step. The driver of the simulation. */
   tick(stepMs = 1000): void {
-    if (!this.#subscribed || this.faults.booting) return
+    if (!this.#subscribed || this.faults.booting || this.#down) return
 
     const reading = this.#sample()
     this.#socPermille = stepSoc(this.house, this.#socPermille, reading.batteryW, stepMs)
@@ -642,7 +679,7 @@ export class SimBox {
     const b: HelloOk = {
       proto,
       mode: this.faults.booting ? 'booting' : proto === PROTO_FLOOR ? 'floor' : 'full',
-      box: { id: 'sim-0001', build: 'sim', tz: this.tz },
+      box: { id: 'sim-0001', build: this.update.current, tz: this.tz },
       clock: { source: 'ntp', syncedAtMs: this.#startedAtMs, uptimeMs: this.uptimeMs },
       caps: proto === PROTO_FLOOR ? ['status.core'] : this.#cloud ? [...CAPS, CAP_CLOUD_TUN] : CAPS,
       ...(this.#cloud ? { cloud: this.#cloud } : {}),
