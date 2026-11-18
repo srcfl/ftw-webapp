@@ -73,7 +73,7 @@ const CORE_REASONS = [
   'power_observed', 'solar_below_ceiling', 'idle', 'plan', 'manual_hold', 'pv_surplus', 'vehicle_complete', 'vehicle_limit_completion',
   'vehicle_not_requesting', 'vehicle_declined', 'waiting_response', 'no_command', 'not_connected', 'no_plan_budget', 'pv_surplus_pause', 'wake_kick',
   'battery_full', 'battery_nearly_full', 'battery_nearly_empty', 'core_limit', 'fuse_limit', 'fuse_cooldown', 'import_limit', 'charger_limit',
-  'load_balancer_limit', 'charger_pilot_limit', 'one_phase', 'device_limit', 'offered_current_lower', 'setpoint_changed', 'power_below_target',
+  'load_balancer_limit', 'load_balancer_wait', 'charger_pilot_limit', 'one_phase', 'device_limit', 'offered_current_lower', 'setpoint_changed', 'power_below_target',
   'power_above_target', 'power_wrong_direction', 'no_power_response', 'power_while_idle', 'device_fault', 'telemetry_stale', 'command_failed',
   'command_unconfirmed', 'response_unknown', 'readings_lost', 'default_failed', 'observe_only', 'disabled', 'device_control', 'site_meter_stale',
   'site_phase_currents_stale',
@@ -88,6 +88,21 @@ it('names the load balancer only when Core reports it, and asks nothing of the c
   render(ControlFeedback, { value: [row({ kind: 'ev', driver: 'easee', status: 'limited', reason: 'load_balancer_limit', make: 'Easee', limit_a: 7, requested_a: 16, actual_w: 4800 })] })
   expect(screen.getByRole('heading', { name: /Limited by the charger’s load balancing/ })).toBeTruthy()
   expect(screen.getByText('Easee limits the charger to 7 A (its load balancing). FTW asked for 16 A; the car takes 4.8 kW.')).toBeTruthy()
+})
+
+// srcfl/ftw#1948: FTW asked for 12 A, Easee's load balancing allowed 0 A on
+// all three phases, and the car did not start for 10–14 minutes.
+it('waits calmly while load balancing holds the start, then names it', async () => {
+  const hold = { kind: 'ev', driver: 'easee', status: 'waiting', reason: 'load_balancer_wait', make: 'Easee', limit_a: 0, limited_by: 'load_balancer',
+    requested_a: 12, offered_a: 12, pilot_a: 0, actual_w: 0, sent_w: 8280 } as const
+  const view = render(ControlFeedback, { value: [row(hold)] })
+  expect(screen.getByRole('heading', { name: /Waiting for load balancing/ })).toBeTruthy()
+  expect(screen.getByText('Easee’s load balancing allows 0 A, too little for the car to start. FTW asked for 12 A.')).toBeTruthy()
+  expect(screen.getByText(/can take up to 15 minutes\. FTW reports a problem if the car has not started by then\./)).toBeTruthy()
+  await view.rerender({ value: [row({ ...hold, status: 'not_following', reason: 'no_power_response', severity: 'warning' })] })
+  expect(screen.getByText('Easee’s load balancing still allows only 0 A. Compare its settings with FTW’s main fuse setting.')).toBeTruthy()
+  await view.rerender({ value: [row({ ...hold, status: 'not_following', reason: 'no_power_response', severity: 'warning', pilot_a: 6 })] })
+  expect(screen.getByText('The charger has not said why. Check its app or display.')).toBeTruthy()
 })
 
 it('says what the pilot shows and that the cause is unknown', () => {

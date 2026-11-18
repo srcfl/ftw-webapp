@@ -171,6 +171,24 @@ describe('a charger described in words', () => {
   })
 })
 
+// srcfl/ftw#1948: after Charge now the charger held 12 A while its load
+// balancing allowed 0 A. The line names the load balancing, not the car.
+describe('a start held by load balancing', () => {
+  const held = (state: string, load_balancer_a?: number) => toLoadpoint({ ...WIRE, current_power_w: 0, manual_active: true,
+    manual: { active: true, state, requested_a: 12, commanded_a: 12, charger_reason: 'limited by dynamic charger current', load_balancer_a } })
+  it('waits for it', () => {
+    expect(evStatusSentence(held('accepted', 0))).toBe('The charger holds 12 A, but its load balancing allows 0 A, too little for the car to start. ' +
+      'It raises the current slowly once the home uses less, which can take up to 15 minutes.')
+  })
+  it('names it once the wait has passed', () => {
+    expect(evStatusSentence(held('not_drawing', 0))).toBe('The charger’s load balancing still allows only 0 A, so the car has not started. ' +
+      'Compare its settings with FTW’s main fuse setting.')
+  })
+  it('keeps the old words without that report', () => {
+    expect(evStatusSentence(held('not_drawing'))).toBe('Charger offers 12 A but the car is not drawing. Charger reports: limited by dynamic charger current.')
+  })
+})
+
 describe("the car's level, in words", () => {
   it('reads the fraction off the wire in whole percent, and where it came from', () => {
     const lp = toLoadpoint({ ...WIRE, current_soc: 0.6049, soc_source: 'inferred' })
