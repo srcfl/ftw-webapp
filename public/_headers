@@ -50,3 +50,11 @@
 # and the file has no extension, so the type is set here.
 /.well-known/apple-app-site-association
   Content-Type: application/json
+
+# The same tie for the Android app. Credential Manager refuses to make a
+# passkey for app.ftw.energy without it, and Android opens /p and /a in the app
+# only when it verifies it. Android wants status 200 and application/json with
+# no redirect. The extension is .json, but the type is set here too, so a
+# platform default can never change it.
+/.well-known/assetlinks.json
+  Content-Type: application/json

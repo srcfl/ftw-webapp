@@ -43,7 +43,7 @@ describe('the apple-app-site-association file', () => {
     expect(redirects).toMatch(/^\/a \/access-link 200$/m)
     expect(redirects).not.toMatch(/^\/a\//m)
     const page = readFileSync('public/access-link.html', 'utf8')
-    expect(page).toContain('Open this on your iPhone with FTW')
+    expect(page).toContain('Open this on your phone with FTW')
     // It approves nothing and reads nothing: no script, no form, no fetch.
     expect(page).not.toMatch(/<script|<form|fetch\(/i)
   })

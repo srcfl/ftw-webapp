@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "energy.ftw.app",
+      "sha256_cert_fingerprints": [
+        "20:C2:02:88:7B:C2:83:5E:CB:CB:DD:13:C8:93:96:64:73:EF:03:10:E8:51:0A:ED:DD:9F:66:70:CB:AF:2B:00"
+      ]
+    }
+  }
+]
