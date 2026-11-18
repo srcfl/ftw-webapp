@@ -79,6 +79,8 @@ export interface WireManualStatus {
   commanded_a?: unknown
   charger_reason?: unknown
   limit_reason?: unknown
+  /** Current the charger's own load balancing allows, when too little to start. */
+  load_balancer_a?: unknown
   since_ms?: unknown
   charger_updated_at_ms?: unknown
 }
@@ -346,6 +348,9 @@ export function manualStatusSentence(lp: Loadpoint): string {
   const limit = cmdA !== null ? `${Math.round(cmdA)} A` : 'the requested current'
   const reason = typeof m?.charger_reason === 'string' && m.charger_reason
     ? ` Charger reports: ${m.charger_reason}.` : ''
+  // The box waits up to 15 minutes for load balancing that holds the start.
+  const balancerA = num(m?.load_balancer_a)
+  const balancer = balancerA !== null ? `${Math.round(balancerA)} A` : ''
   if (m?.state === 'unavailable') return 'Charger status is out of date. FTW cannot confirm whether the car is charging.'
   switch (m?.state) {
     case 'pausing': return 'Pause requested. ' + (lp.powerW >= 100 ? `${formatPower(lp.powerW).text} ${formatPower(lp.powerW).unit} is still flowing. ` : '') + 'Waiting for the charger to stop.'
@@ -355,8 +360,12 @@ export function manualStatusSentence(lp: Loadpoint): string {
       return lp.powerW > 0 ? `Charging at ${p.text} ${p.unit}. ${request} requested.` : 'The charger reports charging. Waiting for a power reading.'
     }
     case 'sent': return `FTW received ${request}. Waiting for the charger to confirm the new limit.` + (lp.powerW >= 100 ? ` Still charging at ${formatPower(lp.powerW).text} ${formatPower(lp.powerW).unit}.` : '')
-    case 'accepted': return `Charger reports a ${limit} limit. Waiting for the car to start drawing…${reason}`
-    case 'not_drawing': return `Charger offers ${limit} but the car is not drawing.${reason || ' Check the car’s charge limit or schedule.'}`
+    case 'accepted': return balancer
+      ? `The charger holds ${limit}, but its load balancing allows ${balancer}, too little for the car to start. It raises the current slowly once the home uses less, which can take up to 15 minutes.`
+      : `Charger reports a ${limit} limit. Waiting for the car to start drawing…${reason}`
+    case 'not_drawing': return balancer
+      ? `The charger’s load balancing still allows only ${balancer}, so the car has not started. Compare its settings with FTW’s main fuse setting.`
+      : `Charger offers ${limit} but the car is not drawing.${reason || ' Check the car’s charge limit or schedule.'}`
     case 'stalled': return isPaused(lp) ? 'The charger has not stopped after your pause request. Check the charger’s app.' : `The charger has not acted on ${request}.` + (lp.powerW >= 100 ? ` Still charging at ${formatPower(lp.powerW).text} ${formatPower(lp.powerW).unit}.` : '') + (reason || ' Check the charger and the car’s charge limit or schedule.')
     case 'limited':
       if (m.limit_reason === 'charger_limit') return `The charger limits this request to ${limit} (${request} requested).`
