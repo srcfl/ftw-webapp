@@ -36,9 +36,11 @@
     statusFresh?: boolean
     statusReceivedAt?: number | null
     active?: boolean
+    /** The price row's height, from Now's page (`strip-place.ts`). */
+    priceHeight?: number
   }
 
-  let { site, status, statusFresh = false, active = true }: Props = $props()
+  let { site, status, statusFresh = false, active = true, priceHeight = 112 }: Props = $props()
 
   const CAP_PRICE_SPOT = 'price.spot'
   const PRICE_HORIZON_MS = 48 * 3_600_000
@@ -189,6 +191,7 @@
     unit={unitFor(currency).label.toUpperCase()}
     priceLabel={prices ? PRICE_LABEL[priceKind(priceShown.choice, prices.vatPermille)] : null}
     {levelNow}
+    {priceHeight}
     href="#/plan"
     priceHref="#/price"
     legend
@@ -196,11 +199,10 @@
 </section>
 
 <style>
+  /* Now's page places it; it keeps no margin of its own. */
   .outlook {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-2) var(--space-4) var(--space-5);
     overflow-anchor: none;
   }
 </style>

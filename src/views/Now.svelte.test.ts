@@ -235,8 +235,8 @@ describe('the Now screen', () => {
   })
 
   it('draws the plan strip under the house, and no cards', async () => {
-    // The strip lives in the outlook's chunk. Under fake timers a cold chunk
-    // can take longer than the loop below waits, so load it first.
+    // Fake timers do not wait for a module to load: the strip's chunk is
+    // loaded first, as a warm cache has it, so the wait below is for the box.
     await import('./NowOutlook.svelte')
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
@@ -306,6 +306,98 @@ describe('the Now screen', () => {
     expect(wayBack).toHaveBeenCalledOnce()
     // No em dashes and no house: the iPhone's words.
     expect(text).not.toMatch(/—|\bhouse\b/)
+    site.destroy()
+  })
+})
+
+/* Now is one page laid out from its pane, as the iPhone's NowPage: the plan
+ * holds the foot, the flow the room above. In a window wider than high the
+ * two stand side by side; where the flow would not get its least room the
+ * page scrolls. */
+describe('the page', () => {
+  const window0 = { innerWidth: window.innerWidth, innerHeight: window.innerHeight }
+  afterEach(() => {
+    document.body.replaceChildren()
+    Object.assign(window, window0)
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  /** Now in a pane of this size, in a window of that size, once the strip has its code. */
+  async function nowIn(pane: { width: number; height: number }, win: { width: number; height: number }) {
+    await import('./NowOutlook.svelte')
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
+    Object.assign(window, { innerWidth: win.width, innerHeight: win.height })
+    const main = document.createElement('main')
+    Object.defineProperty(main, 'clientWidth', { value: pane.width })
+    Object.defineProperty(main, 'clientHeight', { value: pane.height })
+    document.body.append(main)
+    const box = new SimBox({ now: () => Date.now() })
+    const site = new SiteStore('test')
+    site.connect(new LoopbackCarrier(box, { latencyMs: 0 }))
+    render(Now, { target: main, props: { site, active: true } })
+    box.tick(1_000)
+    for (let i = 0; i < 300 && !document.querySelector('.strip'); i++) await vi.advanceTimersByTimeAsync(20)
+    const page = document.querySelector<HTMLElement>('.now')!
+    return { site, page, plan: page.querySelector<HTMLElement>('.plan')! }
+  }
+
+  it("holds the foot with the plan and centres the flow over it, on a phone's pane", async () => {
+    const { stripPlace, CAR_ROW, STRIP_PLACE } = await import('$lib/format/strip-place')
+    const { plotHeight, stripHeight } = await import('$lib/format/strip-place')
+    const { site, page, plan } = await nowIn({ width: 375, height: 680 }, { width: 375, height: 812 })
+    expect(page.classList.contains('paged')).toBe(true)
+    // Exactly the pane, so it never scrolls.
+    expect(page.style.height).toBe('680px')
+    const car = page.querySelector('.car-row') ? CAR_ROW + STRIP_PLACE.carGap : 0
+    const place = stripPlace(680 - STRIP_PLACE.foot, car + stripHeight(20, true), car)
+    expect(plan.style.top).toBe(`${place.planTop}px`)
+    expect(page.querySelector<HTMLElement>('.flow')!.style.top).toBe(`${place.now.above}px`)
+    expect(page.querySelector<HTMLElement>('.ring')!.style.height).toBe(`${place.now.flow}px`)
+    // The price row takes its share of what the flow leaves.
+    expect(page.querySelector<HTMLElement>('.strip .plot')!.style.height).toBe(`${plotHeight(place.price)}px`)
+    site.destroy()
+  })
+
+  it('puts the strip where Plan puts it under the dial, at the same height', async () => {
+    const { default: PlanPage } = await import('./PlanPage.svelte')
+    const { site, page, plan } = await nowIn({ width: 375, height: 680 }, { width: 375, height: 812 })
+    // Plan in a pane of the same size, as the other tab.
+    const other = document.createElement('main')
+    Object.defineProperty(other, 'clientWidth', { value: 375 })
+    Object.defineProperty(other, 'clientHeight', { value: 680 })
+    document.body.append(other)
+    render(PlanPage, { target: other, props: { site } })
+    const top = () => other.querySelector<HTMLElement>('.top.placed')
+    for (let i = 0; i < 300 && !top()?.querySelector('.strip'); i++) await vi.advanceTimersByTimeAsync(20)
+    const px = (v: string) => Number.parseFloat(v)
+    const onNow = px(plan.style.top) + (page.querySelector('.car-row') ? 52 + 18 : 0)
+    // Plan's content starts 12 px under the bar.
+    expect(px(top()!.style.paddingTop) + 12).toBeCloseTo(onNow, 6)
+    const plot = (root: ParentNode) => root.querySelector<HTMLElement>('.strip .plot')!.style.height
+    expect(plot(other)).toBe(plot(page))
+    // The dial takes the room over it, at most 340 px.
+    expect(other.querySelector<HTMLElement>('.top.placed .dial')!.style.width).toBe('340px')
+    site.destroy()
+  })
+
+  it('scrolls where the flow would not get its least room, as zoomed text does', async () => {
+    const { site, page, plan } = await nowIn({ width: 375, height: 420 }, { width: 375, height: 560 })
+    expect(page.classList.contains('paged')).toBe(false)
+    expect(page.style.height).toBe('')
+    expect(plan.style.top).toBe('')
+    site.destroy()
+  })
+
+  it('stands the flow and the plan side by side in a window wider than high', async () => {
+    const { site, page } = await nowIn({ width: 1280, height: 668 }, { width: 1280, height: 800 })
+    expect(page.classList.contains('wide')).toBe(true)
+    expect(page.classList.contains('paged')).toBe(false)
+    // The flow takes the pane's height; the strip its tallest price row.
+    expect(page.querySelector<HTMLElement>('.ring')!.style.height).toBe(`${668 - 16}px`)
+    expect(page.querySelector<HTMLElement>('.strip .plot')!.style.height).toBe(`${(await import('$lib/format/strip-place')).plotHeight(140)}px`)
     site.destroy()
   })
 })

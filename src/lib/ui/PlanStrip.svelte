@@ -67,6 +67,8 @@
     priceHref?: string | null
     /** Say what the colours mean, under the figures. */
     legend?: boolean
+    /** Name the sun's forecast in the legend, where a dial draws it. */
+    sun?: boolean
     /** The battery level's row over the price, for the plan's lanes. */
     levelHeight?: number
     /** The pass drawn in full, for a dial over the strip to light. */
@@ -76,7 +78,7 @@
   let {
     entry, moment, hasCar, quarters = STRIP_QUARTERS, sentence, shorter = [], sentenceFirst = false,
     priceNow, unit, priceLabel = null, levelNow = null, priceHeight = 112, href, priceHref = null, legend = false,
-    levelHeight = 0, picked = $bindable(null),
+    sun = false, levelHeight = 0, picked = $bindable(null),
   }: Props = $props()
 
   const priceTo = $derived(priceHref ?? href)
@@ -449,7 +451,7 @@
     {/if}
   </div>
   {#if legend}
-    <PlanLegend sells={strip.sells && !strip.grey} car={strip.hasCar} />
+    <PlanLegend sells={strip.sells && !strip.grey} car={strip.hasCar} {sun} />
   {/if}
 </section>
 
@@ -469,7 +471,8 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    min-height: 20px;
+    /* STRIP_PARTS.head: Now and Plan place the strip by it. */
+    height: 21px;
   }
 
   .kicker,
@@ -565,9 +568,9 @@
   }
 
   /* The figures and the sentence share one reserved height, so a tap or a
-     late answer never moves what sits under the strip. */
+     late answer never moves what sits under the strip (STRIP_PARTS.under). */
   .under {
-    min-height: 60px;
+    min-height: 62px;
   }
 
   /* Three columns that grow from what they hold, so a long level keeps its

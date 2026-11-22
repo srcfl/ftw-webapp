@@ -10,6 +10,13 @@
   when the box planned and the style, and at the foot what can be changed.
   When the batteries do something other than the plan, a block says what
   happens now and why.
+
+  On the dial the strip stands at Now's height and in Now's place
+  (`strip-place.ts`, Hannes, 21 Nov 2026), worked out from the same pane and
+  the same home, so a switch between the two tabs leaves it where it was;
+  the dial takes the room over it, and the rest follows under the fold. The
+  lanes, a page too short for Now's and a window wider than high scroll
+  from the top.
 -->
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte'
@@ -26,6 +33,10 @@
   import { carPlans, daylightFrom, forecastFromMpc, livePlanEntry, mpcActions, sells } from '$lib/format/plan-entry'
   import { STALE_AFTER_MS, keptMoment, liveMoment, priceText, priceWhole, reach, waitingMoment } from '$lib/format/plan-glance'
   import { QUARTER_MS, STRIP_QUARTERS, type PlanPass } from '$lib/format/plan-strip'
+  import { CAR_ROW, NOW_LAYOUT, STRIP_PLACE, dialPlace, nowIsPage, stripHeight, stripPlaceParts } from '$lib/format/strip-place'
+  import { flowReadings } from '$lib/state/flow'
+  import { flowLeast, ringReadings } from '$lib/state/ring'
+  import { Pane, wideWindow } from '$lib/ui/pane.svelte'
   import { PlanDial } from '$lib/format/plan-dial'
   import { movedLine, savingFromMpc, savingLine, styleLine, summaryLine, type PlanSaving } from '$lib/format/plan-lines'
   import { styleForK } from '$lib/format/plan-prefs'
@@ -251,6 +262,28 @@
     moment.state === 'plan' || moment.state === 'old' ? summaryLine(entry, minute, moment.toMs, moment.state === 'plan') : moment.nextText,
   )
 
+  // ---- Now's place for the strip ----------------------------------------------
+
+  /** How far under the bar the page's content starts. */
+  const INSET = 12
+  const pane = new Pane()
+  $effect(() => pane.follow(root))
+  // Now's shape, from the nodes its ring draws: whether its car row stands
+  // over the strip, and the room its flow needs.
+  const nowNodes = $derived(ringReadings(flowReadings(site.session.fields), false).map((r) => r.node))
+  const nowCar = $derived(nowNodes.includes('car'))
+  const nowLeast = $derived(flowLeast(nowNodes))
+  const placed = $derived.by(() => {
+    if (style !== 'dial' || wideWindow.current || pane.height <= 0) return null
+    const column = pane.height - STRIP_PLACE.foot
+    const strip = stripHeight(NOW_LAYOUT.minPrice, true)
+    const car = nowCar ? CAR_ROW : null
+    if (!nowIsPage(column, strip + (car === null ? 0 : car + STRIP_PLACE.carGap), nowLeast)) return null
+    const place = stripPlaceParts(column, strip, car, nowLeast)
+    const d = dialPlace(place, Math.min(STRIP_PLACE.readable, pane.width) - 32, INSET)
+    return d ? { stripTop: place.top - INSET, dialTop: d.y - INSET, dial: d.side, price: place.price } : null
+  })
+
   /** "Now: discharging 1.2 kW", as the line over the plan's own words. */
   const nowLine = (now: string) => `Now: ${now.charAt(0).toLowerCase()}${now.slice(1)}`
 </script>
@@ -290,8 +323,10 @@
     unit={unitFor(currency).label.toUpperCase()}
     priceLabel={prices ? PRICE_LABEL[priceKind(priceShown.choice, prices.vatPermille)] : null}
     {levelNow}
-    priceHeight={style === 'lanes' ? 56 : 112}
+    priceHeight={placed ? placed.price : style === 'lanes' ? 56 : 112}
     levelHeight={style === 'lanes' ? 50 : 0}
+    legend={placed !== null}
+    sun={legend.sun}
     href={null}
     priceHref="#/price"
     bind:picked
@@ -300,11 +335,15 @@
 
 <div class="plan" bind:this={root} data-style={style}>
   {#if style === 'dial'}
-    <div class="top">
-      <PlanDialCard {dial} grey={moment.grey} {lit} />
+    <!-- Placed, the strip stands where Now's does and the dial is centred in
+         the room over it. -->
+    <div class="top" class:placed={placed !== null} style:padding-top={placed ? `${placed.stripTop}px` : null}>
+      <div class="dial" style:top={placed ? `${placed.dialTop}px` : null} style:width={placed ? `${placed.dial}px` : null}>
+        <PlanDialCard {dial} grey={moment.grey} {lit} />
+      </div>
       <div class="corner">{@render switcher()}</div>
+      {@render strip()}
     </div>
-    {@render strip()}
     {@render nowBlock()}
   {:else}
     <header class="lanes-head">
@@ -319,7 +358,7 @@
   {/if}
 
   <div class="notes">
-    <PlanLegend sun={legend.sun} sells={legend.sells} level={legend.level} car={cars.length > 0} />
+    {#if !placed}<PlanLegend sun={legend.sun} sells={legend.sells} level={legend.level} car={cars.length > 0} />{/if}
     {#if moved}<p class="moved" data-testid="plan-moved">{moved}</p>{/if}
     <div class="lines">
       {#if style === 'dial' && dial.cheapestText}<p class="ink2">{dial.cheapestText}</p>{/if}
@@ -350,6 +389,15 @@
 
   .top {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .top.placed .dial {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
   }
 
   .corner {

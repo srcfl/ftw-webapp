@@ -15,6 +15,7 @@ import { energyLabel } from './energy'
 import { IDLE_W, chargesAgain, sells, type EntryCharge, type EntrySlot, type PlanEntry } from './plan-entry'
 import { GRACE_MS, HOUR_MS, events, fill, percent, priceWhole, pricesIn, type PlanMoment } from './plan-glance'
 import { PriceScale } from './price-scale'
+import { STRIP_PARTS, plotHeight } from './strip-place'
 import { ZoneClock } from './zone-clock'
 
 export const QUARTER_MS = 15 * 60_000
@@ -506,7 +507,7 @@ export function barInk(strip: PlanStrip, i: number, chosen: PlanPass | null): Ba
 export const LANE = 6
 export const BATTERY_Y = 3
 export const CAR_Y = 13
-export const LANES_BOTTOM = 25
+export const LANES_BOTTOM = STRIP_PARTS.lanes
 
 export interface StripLayout {
   width: number
@@ -545,7 +546,7 @@ export function stripLayout(strip: PlanStrip, width: number, priceHeight: number
     priceHeight,
     priceBottom,
     hoursTop,
-    height: hoursTop + Math.ceil(axis * 1.25),
+    height: plotHeight(priceHeight, levelHeight, axis),
     priceY: (minor) => priceBottom - strip.scale.fraction(minor) * priceHeight,
     span(first, last) {
       const x0 = Math.round(Math.max(0, strip.grid.x(strip.grid.startMs(first), plotWidth)))
