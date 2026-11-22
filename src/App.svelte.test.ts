@@ -124,14 +124,15 @@ async function houseOnScreen() {
   await screen.findByText(/Live via encrypted relay/i, undefined, { timeout: 4_000 })
 }
 
-/** Open the one screen that can leave, and answer the question it asks. */
+/** Open the one page that can leave, and answer the question it asks. */
 async function confirmSignOut() {
-  ;(await screen.findByRole('button', { name: /^home$/i })).click()
-  ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
+  ;(await screen.findByRole('button', { name: /^settings$/i })).click()
+  ;(await screen.findByRole('link', { name: /^remove this phone$/i })).click()
+  ;(await screen.findByRole('button', { name: /^remove from this phone$/i })).click()
 
   // The question, which has to be on screen before anything is cleared.
-  await screen.findByText(/Sign out on this phone\?/i)
-  ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
+  await screen.findByText(/Remove this phone\?/)
+  ;(await screen.findByRole('button', { name: /^remove$/i })).click()
 }
 
 /** iOS swiping the app away: the shell's last chance to persist. */
@@ -184,7 +185,7 @@ describe('the public demo', () => {
     ;(await screen.findByRole('button', { name: /try the live demo/i }, { timeout: 4_000 })).click()
 
     await screen.findByText(/Live demo · simulated home/i, undefined, { timeout: 4_000 })
-    expect(screen.getAllByRole('button', { name: /^(now|plan|history|home)$/i })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^(now|plan|history|settings)$/i })).toHaveLength(4)
     expect(localStorage.getItem('ftw.site')).toBeNull()
     expect(globalThis.ftwSim, 'the public demo exposed the development control').toBeUndefined()
 
@@ -194,12 +195,13 @@ describe('the public demo', () => {
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
     await screen.findByText(/Last 7 days/i, undefined, { timeout: 4_000 })
 
-    ;(await screen.findByRole('button', { name: /^home$/i })).click()
+    ;(await screen.findByRole('button', { name: /^settings$/i })).click()
     await screen.findByRole('heading', { name: /demo home/i }, { timeout: 4_000 })
-    expect(screen.queryByRole('button', { name: /^sign out$/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /turn on notifications/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /remove this phone/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^notifications$/i })).toBeNull()
 
-    ;(await screen.findByRole('button', { name: /^exit demo$/i })).click()
+    // The demo band says Exit demo too; this is the one in Settings.
+    ;(await screen.findAllByRole('button', { name: /^exit demo$/i })).at(-1)!.click()
     await screen.findByRole('heading', { name: /connect ftw/i }, { timeout: 4_000 })
 
     const database = await db()
@@ -327,7 +329,7 @@ describe('signing out, from the phone', () => {
 
     // The interruption, injected exactly where it does damage: the moment the
     // snapshot is cleared, the box sends another reading and the app is
-    // backgrounded. On a phone this is one tap on Sign out followed by a
+    // backgrounded. On a phone this is one tap on Remove followed by a
     // swipe up, and the clear is several awaits long — long enough that a
     // 1 Hz stream lands inside it often.
     const clear = database.clear.bind(database)
@@ -437,10 +439,10 @@ describe('signing out, from the phone', () => {
     // target has mounted hidden. There is no empty promise branch to paint.
     expectOne()
 
-    ;(await screen.findByRole('button', { name: /^home$/i })).click()
-    await screen.findByText(/Your FTW box/i, undefined, { timeout: 4_000 })
+    ;(await screen.findByRole('button', { name: /^settings$/i })).click()
+    await screen.findByText(/FTW on your box/i, undefined, { timeout: 4_000 })
     expectOne()
-    expect(screen.getByRole('button', { name: /^home$/i }).getAttribute('aria-current')).toBe(
+    expect(screen.getByRole('button', { name: /^settings$/i }).getAttribute('aria-current')).toBe(
       'page'
     )
   })
@@ -596,7 +598,7 @@ describe('a paired phone that cannot reach its box', () => {
 
     // The tab bar is the app's own answer to whether this phone has a home,
     // and it says yes — so no screen inside it may say no.
-    const boxTab = await screen.findByRole('button', { name: /^home$/i }, { timeout: 4_000 })
+    const boxTab = await screen.findByRole('button', { name: /^settings$/i }, { timeout: 4_000 })
 
     expect(
       screen.queryByText(/Nothing paired yet/i),
@@ -604,17 +606,18 @@ describe('a paired phone that cannot reach its box', () => {
     ).toBeNull()
     expect(screen.queryByText(/Scan the code shown on your FTW box/i)).toBeNull()
 
-    // And one tap away, the screen whose job is to name the box names it —
-    // off the disk, without reaching anything. Both are true at once, or the
-    // app is arguing with itself in front of the person holding it.
+    // And one tap away, Settings names the home — off the disk, without
+    // reaching anything — with the way to remove this phone. Both are true at
+    // once, or the app is arguing with itself in front of the person holding
+    // it.
     boxTab.click()
-    await screen.findByText(/^[0-9A-F]{6}$/, undefined, { timeout: 4_000 })
-    await screen.findByRole('button', { name: /^sign out$/i })
+    await screen.findByRole('heading', { name: /^home$/i }, { timeout: 4_000 })
+    await screen.findByRole('link', { name: /^remove this phone$/i })
   })
 
   it('says what is happening instead of showing a house with nothing in it', async () => {
     render(App)
-    await screen.findByRole('button', { name: /^home$/i }, { timeout: 4_000 })
+    await screen.findByRole('button', { name: /^settings$/i }, { timeout: 4_000 })
 
     // Never a reading, never a claim to be live. What is left to say is what
     // this phone is doing about it, which is the only thing the person can
@@ -765,7 +768,7 @@ describe('the way back, for a phone that cannot get in', () => {
 
     // The shell believes this phone has a home — that is the whole bug — and
     // the screen it shows says why it cannot open it.
-    await screen.findByRole('button', { name: /^home$/i }, { timeout: 4_000 })
+    await screen.findByRole('button', { name: /^settings$/i }, { timeout: 4_000 })
     await vi.waitFor(() => expect(said()).toMatch(/no key for that home/i), { timeout: 4_000 })
 
     await takeTheWayBack(/get this phone back in/i)
@@ -881,7 +884,7 @@ describe('the way back, for a phone that cannot get in', () => {
     await screen.findByRole('button', { name: /scan the pairing qr/i }, { timeout: 4_000 })
 
     buttonSaying(/^\s*Not now\s*$/)!.click()
-    await screen.findByRole('button', { name: /^home$/i }, { timeout: 4_000 })
+    await screen.findByRole('button', { name: /^settings$/i }, { timeout: 4_000 })
     expect(said()).toMatch(/no key for that home/i)
   })
 })

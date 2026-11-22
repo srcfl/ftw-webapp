@@ -1,9 +1,19 @@
-<!-- Box information for the public simulator.
+<!-- Settings for the public simulator: the iPhone's demo list, as far as a
+     demo has it. The home's name over what the simulated box runs, the look,
+     what FTW is, and the way out.
 
-     This component does not import identity, push, access or sign-out code.
-     A demo must never read or clear a real phone's saved home. -->
+     This component does not import identity, push, access, update or
+     removal code. A demo must never read or clear a real phone's saved home,
+     and never asks for a passkey. -->
 <script lang="ts">
+  import { onMount } from 'svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
+  import { SettingsNav, settingsHash } from '$lib/state/settings-nav.svelte'
+  import Group from '$lib/ui/Group.svelte'
+  import Row from '$lib/ui/Row.svelte'
+  import PageBar from '$lib/ui/PageBar.svelte'
+  import AppearanceRow from '$lib/ui/AppearanceRow.svelte'
+  import About, { PRIVACY_URL } from '$views/About.svelte'
 
   interface Props {
     site: SiteStore
@@ -12,127 +22,44 @@
 
   let { site, onExit }: Props = $props()
 
+  const nav = new SettingsNav()
+  onMount(() => nav.listen())
+
   const build = $derived(site.session.box?.build ?? null)
-  const timeZone = $derived(site.session.box?.tz ?? null)
 </script>
 
-<section class="box">
-  <h1>Demo home</h1>
-  <p class="ident">Simulated FTW box</p>
-  <p>
-    This is the same app and protocol as a connected home. The readings and
-    changes stay in this demo and reset when you leave.
-  </p>
+<section class="settings">
+  {#if nav.page === 'about'}
+    <PageBar title="About FTW" back={() => nav.back()} />
+    <About />
+  {:else}
+    <Group title="Demo home">
+      <Row icon="box" label="FTW on your box" value={build} />
+    </Group>
 
-  <dl>
-    <div><dt>Web app</dt><dd class="num">{__APP_BUILD__}</dd></div>
-    {#if build}<div><dt>Software</dt><dd class="num">{build}</dd></div>{/if}
-    {#if timeZone}<div><dt>Time zone</dt><dd>{timeZone}</dd></div>{/if}
-    <div><dt>Data</dt><dd>Simulated</dd></div>
-  </dl>
+    <Group>
+      <AppearanceRow />
+    </Group>
 
-  <hr />
-
-  <h2>Access</h2>
-  <p>
-    On a connected home, this screen lists owner and viewer phones. An owner
-    can invite a viewer or remove access.
-  </p>
-
-  <hr />
-
-  <h2>Notifications</h2>
-  <p>
-    An installed app can show useful events on the lock screen, such as a
-    finished EV charge, a device that stops answering, or a box that went
-    quiet.
-  </p>
-
-  <hr />
-
-  <h2>Passkey recovery</h2>
-  <p>
-    A real home can keep a sealed recovery copy for its passkey. Sourceful
-    cannot open it, and the owner can remove it here.
-  </p>
-
-  <button class="primary" onclick={onExit}>Exit demo and connect your box</button>
+    <Group>
+      <Row icon="info" label="About FTW" href={settingsHash('about')} />
+      <Row icon="hand" label="Privacy" href={PRIVACY_URL} />
+      <Row icon="xmark-circle" label="Exit demo" onclick={onExit} />
+      {#snippet footer()}
+        <p>FTW {__APP_VERSION__}</p>
+      {/snippet}
+    </Group>
+  {/if}
 </section>
 
 <style>
-  .box {
+  .settings {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    max-width: 34rem;
-    padding: var(--space-6) var(--space-4) var(--space-7);
-  }
-
-  h1 {
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--fg-muted);
-  }
-
-  .ident {
-    font-size: 28px;
-    letter-spacing: -0.01em;
-    color: var(--fg);
-  }
-
-  h2 {
-    margin-top: var(--space-2);
-    font-size: 17px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-  }
-
-  p {
-    max-width: 30rem;
-    color: var(--fg-dim);
-  }
-
-  dl {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+    gap: 28px;
     width: 100%;
-    font-size: 13px;
-  }
-
-  dl div {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  dt {
-    color: var(--fg-muted);
-  }
-
-  dd {
-    color: var(--fg-dim);
-    text-align: right;
-  }
-
-  hr {
-    width: 100%;
-    height: 1px;
-    margin: var(--space-3) 0 0;
-    border: 0;
-    background: var(--line-soft);
-  }
-
-  .primary {
-    min-height: 44px;
-    margin-top: var(--space-2);
-    padding: 0 var(--space-5);
-    border-radius: var(--radius-sm);
-    background: var(--accent);
-    color: var(--on-accent);
-    font-weight: 500;
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: var(--space-4) var(--space-4) var(--space-7);
   }
 </style>

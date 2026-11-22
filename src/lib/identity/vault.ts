@@ -288,7 +288,7 @@ export async function restoreDeviceKey(
     throw new VaultError(
       'a different device key is already stored',
       'E_VAULT_OTHER_KEY',
-      'This phone is already set up for a home. Sign out of it first.'
+      'This phone is already set up for a home. Remove this phone in Settings first.'
     )
   }
 

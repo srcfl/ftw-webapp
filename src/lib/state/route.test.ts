@@ -18,11 +18,26 @@ describe('Router', () => {
     location.hash = ''
   })
 
-  /* The fourth tab was Box; an old link or bookmark still lands on it. */
-  it('opens Home from an old #/box link', () => {
+  /* The fourth tab was Box, then Home; an old link or bookmark still lands
+   * on it. */
+  it('opens Settings from an old #/box or #/home link', () => {
     location.hash = '#/box'
     expect(new Router().current).toBe('home')
-    location.hash = '#/home'
+    location.hash = '#/home?version'
     expect(new Router().current).toBe('home')
+  })
+
+  it('opens Settings and its pages at #/settings', () => {
+    location.hash = '#/settings'
+    expect(new Router().current).toBe('home')
+    location.hash = '#/settings/notifications'
+    expect(new Router().current).toBe('home')
+  })
+
+  it('shows #/settings for the fourth tab', () => {
+    location.hash = '#/settings/about'
+    const router = new Router()
+    router.go('home')
+    expect(location.hash).toBe('#/settings')
   })
 })

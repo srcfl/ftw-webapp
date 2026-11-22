@@ -13,11 +13,12 @@ import {
 import { leaveHome } from '$lib/state/leave'
 import { installMockAuthenticator, type MockAuthenticator } from '../../tests/support/passkey'
 
-/* Signing out is destructive on this device and needs the physical QR code to
- * undo. So it asks first — and asking is not decoration: a single stray tap
- * that cleared the vault would cost a trip to wherever the box is mounted.
+/* Removing this phone is destructive on this device and needs the physical
+ * QR code to undo. So it asks first — and asking is not decoration: a single
+ * stray tap that cleared the vault would cost a trip to wherever the box is
+ * mounted.
  *
- * What this screen owns is the question and the two answers to it. The order
+ * What Settings owns is the question and the two answers to it. The order
  * behind the door — stop what is writing, then clear — belongs to the shell,
  * and is tested where it lives, in App.svelte.test.ts.
  */
@@ -53,7 +54,31 @@ async function pairedRow(): Promise<StoredSite> {
   return row
 }
 
+function said(): string {
+  return (document.body.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+/** Open a page of Settings, the way a tap on its row does. */
+async function openPage(name: RegExp) {
+  const row = await screen.findByRole('link', { name })
+  location.hash = row.getAttribute('href') ?? ''
+  await new Promise((r) => setTimeout(r, 20))
+}
+
+/** Remove this phone, and answer the question it asks. */
+async function askToRemove() {
+  await openPage(/remove this phone/i)
+  ;(await screen.findByRole('button', { name: /^remove from this phone$/i })).click()
+  await screen.findByText(/Remove this phone\?/)
+}
+
+function confirmRemove() {
+  screen.getByRole('button', { name: /^remove$/i }).click()
+}
+
 function mounted() {
+  // The tab's own address, as the shell sets it.
+  history.replaceState(null, '', '/#/settings')
   const site = new SiteStore('test')
   void site.start(SITE_ID)
   // The shell's leave, as the shell supplies it: real, so "it cleared the
@@ -78,27 +103,53 @@ describe('leaving, from the phone', () => {
 
   afterEach(() => {
     document.body.replaceChildren()
+    history.replaceState(null, '', '/')
     vi.restoreAllMocks()
+  })
+
+  it('lists the iPhone’s settings in its order', async () => {
+    mounted()
+    // The home's name, off this phone's own disk, heads the first group.
+    await screen.findByRole('heading', { name: 'Home' })
+    const rows = [...document.querySelectorAll('.ftw-row')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())
+    const order = ['FTW on your box', 'Phones', 'Notifications', 'If you lose this phone', 'Remove this phone', 'Appearance', 'About FTW', 'Privacy']
+    const found = order.map((label) => rows.findIndex((r) => r.startsWith(label)))
+    expect(found.every((i) => i >= 0), rows.join(' | ')).toBe(true)
+    expect([...found].sort((a, b) => a - b)).toEqual(found)
+  })
+
+  it('says what this web app is, on About', async () => {
+    mounted()
+    await openPage(/about ftw/i)
+
+    // The box software and the web app are two releases. The readable version
+    // and date say when this one shipped; the commit proves its exact bytes.
+    expect(screen.getByText('Version').closest('.ftw-row')?.textContent).toContain(__APP_VERSION__)
+    expect(screen.getByText('Build date')).toBeTruthy()
+    expect(document.querySelector(`time[datetime="${__APP_BUILT_AT__}"]`)).toBeTruthy()
+    expect(screen.getByText('Commit').closest('.ftw-row')?.textContent).toContain(__APP_BUILD__)
+    expect(screen.getByRole('link', { name: /privacy policy/i }).getAttribute('href')).toMatch(/privacy$/)
+    expect(screen.getByRole('heading', { name: 'Licenses' })).toBeTruthy()
   })
 
   it('names the box it is paired to, without needing to reach it', async () => {
     mounted()
-
-    // The box software and the web app are two releases. The readable version
-    // and date say when this one shipped; the commit proves its exact bytes.
-    expect(screen.getByText('Web app version').parentElement?.textContent).toContain(__APP_VERSION__)
-    expect(screen.getByText('Build date')).toBeTruthy()
-    expect(document.querySelector(`time[datetime="${__APP_BUILT_AT__}"]`)).toBeTruthy()
-    expect(screen.getByText('Build').parentElement?.textContent).toContain(__APP_BUILD__)
+    await openPage(/ftw on your box/i)
 
     // Nothing here connects. The box has to be nameable precisely when it is
     // out of reach, because that is one of the reasons someone opens this.
     const fingerprint = await screen.findByText(/^[0-9A-F]{6}$/)
     expect(fingerprint).toBeTruthy()
+  })
 
-    // And the row this phone is on the box's own list, so the other half of
-    // leaving can actually be carried out.
-    expect(await screen.findByText(/This phone/)).toBeTruthy()
+  it('names this phone as the box lists it, so the other half of leaving can be done', async () => {
+    mounted()
+    await openPage(/remove this phone/i)
+    // base64url, so the id can carry '-' and '_' as well as \w.
+    await vi.waitFor(() => expect(said()).toMatch(/Your box calls this phone ?Phone [\w-]{8}/))
+    expect(said()).toMatch(/Go to Settings → FTW app\./)
+    expect(said()).toMatch(/Choose Remove next to Phone [\w-]{8}\./)
+    expect(said()).toMatch(/Paired/)
   })
 
   it('spells out the browser time zone when the box only says local', async () => {
@@ -107,6 +158,7 @@ describe('leaving, from the phone', () => {
       ...site.session,
       box: { id: SITE_ID, build: 'test', tz: 'Local' },
     }
+    await openPage(/ftw on your box/i)
 
     const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(await screen.findByText(browserTimeZone)).toBeTruthy()
@@ -131,55 +183,47 @@ describe('leaving, from the phone', () => {
     })
 
     mounted()
+    await openPage(/ftw on your box/i)
     // Long enough for the reads behind the name to finish and paint.
-    await vi.waitFor(() => expect(screen.getByText(/This phone/)).toBeTruthy())
-
+    await new Promise((r) => setTimeout(r, 50))
     expect(
       screen.queryByText(/^[0-9A-F]{6}$/),
       'named a box this phone is not paired to'
     ).toBeNull()
-    const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
-    expect(said, 'dated this pairing from another one').not.toMatch(/Paired/)
+    expect(screen.queryByRole('heading', { name: 'Other' }), 'named another home').toBeNull()
+
+    screen.getByRole('button', { name: /^back$/i }).click()
+    await new Promise((r) => setTimeout(r, 50))
+    await openPage(/remove this phone/i)
+    await vi.waitFor(() => expect(said()).toMatch(/Your box calls this phone/))
+    expect(said(), 'dated this pairing from another one').not.toMatch(/Paired/)
   })
 
   it('asks before it clears anything', async () => {
     const { left } = mounted()
 
-    const open = await screen.findByRole('button', { name: /^sign out$/i })
-    open.click()
+    await openPage(/remove this phone/i)
+    ;(await screen.findByRole('button', { name: /^remove from this phone$/i })).click()
     await new Promise((r) => setTimeout(r, 20))
 
-    expect(left, 'one tap signed the phone out').not.toHaveBeenCalled()
+    expect(left, 'one tap removed the phone').not.toHaveBeenCalled()
     const database = await db()
     expect(await database.get('sites', SITE_ID), 'one tap cleared the home').toBeTruthy()
 
     // And it says which half it is doing: this phone, not the box's list.
-    // Collapsed, because where the prose wraps is not what is being tested.
-    const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
-    expect(said).toMatch(/Nothing is removed from your box/i)
-    // And where the other half is carried out. The box's settings has a tab
-    // called "FTW app"; naming it is the difference between a sentence and
-    // an instruction.
-    expect(said).toMatch(/remove it there too: Settings, then FTW app/i)
-    // With the id to look for, and no promise that it is on the list: a key
-    // that never finished pairing was never recorded, and one removed on the
-    // box already is gone. base64url, so the id can carry '-' and '_' as well
-    // as \w — a device whose key happened to start with one used to fail this
-    // about one run in five.
-    expect(said).toMatch(/looking for [\w-]{8}\./i)
-    expect(said, 'promised a list this app cannot see').not.toMatch(/will still list/i)
+    expect(said()).toMatch(/Remove this phone\?/)
+    expect(said()).toMatch(/Your box and everything on it stay as they are/i)
+    expect(said()).toMatch(/scan a new pairing QR from your box/i)
+    // No promise that the box lists this phone: a key that never finished
+    // pairing was never recorded, and one removed on the box already is gone.
+    expect(said(), 'promised a list this app cannot see').not.toMatch(/will still list/i)
   })
 
   it('clears the home once it is confirmed, and says the app can go back', async () => {
     const { left } = mounted()
 
-    const open = await screen.findByRole('button', { name: /^sign out$/i })
-    open.click()
-    await new Promise((r) => setTimeout(r, 20))
-
-    // The confirm button, which is the second one to carry this name.
-    const confirm = screen.getAllByRole('button', { name: /^sign out$/i }).at(-1)!
-    confirm.click()
+    await askToRemove()
+    confirmRemove()
     await vi.waitFor(() => expect(left).toHaveBeenCalled())
 
     const database = await db()
@@ -191,9 +235,8 @@ describe('leaving, from the phone', () => {
     vi.spyOn(database, 'clear').mockRejectedValue(new Error('quota exceeded'))
     const { left } = mounted()
 
-    ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
-    await new Promise((r) => setTimeout(r, 20))
-    screen.getAllByRole('button', { name: /^sign out$/i }).at(-1)!.click()
+    await askToRemove()
+    confirmRemove()
 
     // Never the pairing screen for a home that is still on the disk.
     await vi.waitFor(() =>
@@ -206,12 +249,11 @@ describe('leaving, from the phone', () => {
     expect(stillThere, 'the home this screen says is still here').toBeTruthy()
   })
 
-  it('opens on the unfinished sign-out when the shell says so', async () => {
+  it('opens on the unfinished removal when the shell says so', async () => {
     // A failed leave tears this screen down with every other view when the
     // shell puts the home back, so the instance that met the failure — and
     // held it in local state — is gone. The shell's word is what keeps the
-    // sentence on screen instead of a Sign out button pretending nothing
-    // happened.
+    // sentence on screen instead of a button pretending nothing happened.
     const site = new SiteStore('test')
     void site.start(SITE_ID)
     render(Box, { props: { site, leave: vi.fn(async () => {}), stuck: true } })
@@ -259,6 +301,7 @@ describe('the sealed copy Sourceful can hold', () => {
     mock?.uninstall()
     mock = null
     document.body.replaceChildren()
+    history.replaceState(null, '', '/')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -272,6 +315,7 @@ describe('the sealed copy Sourceful can hold', () => {
   it('says what Sourceful would hold, in the words it is held to', async () => {
     await enrolledWithPasskey()
     mounted()
+    await openPage(/if you lose this phone/i)
 
     const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
     await vi.waitFor(() =>
@@ -294,6 +338,7 @@ describe('the sealed copy Sourceful can hold', () => {
     await enrolledWithPasskey()
     const before = mock!.getCalls
     mounted()
+    await openPage(/if you lose this phone/i)
     await vi.waitFor(() =>
       expect(screen.getByRole('button', { name: /keep a sealed copy/i })).toBeTruthy()
     )
@@ -305,19 +350,18 @@ describe('the sealed copy Sourceful can hold', () => {
     expect((await database.get('sites', SITE_ID))?.escrow).toBeUndefined()
   })
 
-  it('signs out with no prompt and no request when no copy was saved', async () => {
+  it('removes the phone with no prompt and no request when no copy was saved', async () => {
     // Pairing can leave this state when PRF or the network is unavailable.
     await enrolledWithPasskey()
     const { left } = mounted()
     const before = mock!.getCalls
 
-    ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
-    await new Promise((r) => setTimeout(r, 20))
-    screen.getAllByRole('button', { name: /^sign out$/i }).at(-1)!.click()
+    await askToRemove()
+    confirmRemove()
     await vi.waitFor(() => expect(left).toHaveBeenCalled())
 
-    expect(mock!.getCalls, 'signing out asked for a passkey it did not need').toBe(before)
-    expect(calls, 'signing out reached for a copy that was never made').toEqual([])
+    expect(mock!.getCalls, 'removing asked for a passkey it did not need').toBe(before)
+    expect(calls, 'removing reached for a copy that was never made').toEqual([])
   })
 
   it('leaves the sealed copy where it is, and never reaches for it', async () => {
@@ -330,6 +374,7 @@ describe('the sealed copy Sourceful can hold', () => {
     const row = (await database.get('sites', SITE_ID)) as StoredSite
     await database.put('sites', { ...row, escrow: true })
 
+    history.replaceState(null, '', '/#/settings')
     const site = new SiteStore('test')
     void site.start(SITE_ID)
     const left = vi.fn(async () => {
@@ -338,22 +383,20 @@ describe('the sealed copy Sourceful can hold', () => {
     })
     render(Box, { props: { site, leave: left } })
 
-    ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
-    await new Promise((r) => setTimeout(r, 20))
-    // The confirmation tells the truth: the copy stays, the passkey brings it
-    // back, and removing it is the switch above.
-    const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
-    expect(said).toMatch(/sealed copy stays/i)
-    expect(said).not.toMatch(/emptied first/i)
+    await askToRemove()
+    // The confirmation tells the truth: the copy stays and the passkey brings
+    // it back.
+    expect(said()).toMatch(/sealed copy stays/i)
+    expect(said()).not.toMatch(/emptied first/i)
 
-    screen.getAllByRole('button', { name: /^sign out$/i }).at(-1)!.click()
+    confirmRemove()
     await vi.waitFor(() => expect(left).toHaveBeenCalled())
 
     // The escrow was never touched — no request left the phone.
-    expect(calls, 'signing out reached for the sealed copy it must not touch').toEqual(['leave'])
+    expect(calls, 'removing reached for the sealed copy it must not touch').toEqual(['leave'])
   })
 
-  it('signs out even when the escrow could not be reached, because it never tries', async () => {
+  it('removes the phone even when the escrow could not be reached, because it never tries', async () => {
     // The old flow blocked a sign-out on emptying the copy, so an offline
     // phone could not leave. Now the copy is not in the path at all: the
     // sign-out completes whatever the network is doing.
@@ -369,12 +412,11 @@ describe('the sealed copy Sourceful can hold', () => {
     )
     const { left } = mounted()
 
-    ;(await screen.findByRole('button', { name: /^sign out$/i })).click()
-    await new Promise((r) => setTimeout(r, 20))
-    screen.getAllByRole('button', { name: /^sign out$/i }).at(-1)!.click()
+    await askToRemove()
+    confirmRemove()
 
     await vi.waitFor(() => expect(left).toHaveBeenCalled())
-    // No fetch was ever attempted — the escrow is not in the sign-out path.
-    expect(calls, 'an offline sign-out still reached for the copy').toEqual([])
+    // No fetch was ever attempted — the escrow is not in the removal path.
+    expect(calls, 'an offline removal still reached for the copy').toEqual([])
   })
 })
