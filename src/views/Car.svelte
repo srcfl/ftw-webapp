@@ -70,13 +70,11 @@
 
   interface Props {
     site: SiteStore
-    /** Whether this view is the one on screen. Hidden, it asks the box nothing. */
-    active?: boolean
     /** The page's title for the bar above it: the car's name. */
     title?: string
   }
 
-  let { site, active = true, title = $bindable('Car') }: Props = $props()
+  let { site, title = $bindable('Car') }: Props = $props()
 
   const store = new CarStore(untrack(() => site))
   onDestroy(() => store.destroy())
@@ -96,11 +94,10 @@
   })
 
   // The clock the ages and the plan read by, and the five-second ask, as the
-  // old sheet asked: only while this page is on screen.
+  // old sheet asked. The page is mounted only while it is open.
   let now = $state(Date.now())
   let epoch = $state(Math.floor(Date.now() / 5_000))
   $effect(() => {
-    if (!active) return
     const t = setInterval(() => {
       now = Date.now()
       epoch = Math.floor(now / 5_000)
@@ -110,7 +107,7 @@
   const passthrough = $derived(site.session.caps.has(CAP_API_PASSTHROUGH))
   askWhenLive(
     untrack(() => site),
-    () => (active && site.documentVisible && passthrough ? `car ${epoch}` : null),
+    () => (site.documentVisible && passthrough ? `car ${epoch}` : null),
     () => store.load()
   )
 
@@ -151,7 +148,7 @@
   askWhenLive(
     untrack(() => site),
     () => {
-      if (!active || !passthrough || !lp?.pluggedIn || !schedule) return null
+      if (!passthrough || !lp?.pluggedIn || !schedule) return null
       const w = windows.map((x) => `${x.fromMs}-${x.toMs}`).join(',')
       return `shortfall ${lp.id} ${lp.planPending} ${lp.planOutdated} ${goalLine(schedule)} ${lp.manualActive} ${w}`
     },
@@ -207,10 +204,6 @@
   const hint = $derived(lp ? batteryHint(lp, surplusOn) : null)
 
   let editing = $state(false)
-  // How the last goal save went is said once, not to whoever opens the page later.
-  $effect(() => {
-    if (!active) untrack(() => (store.goalSave = null))
-  })
 
   function receiptOf(s: Step | null) {
     return s ? stepReceipt(s, lp) : null

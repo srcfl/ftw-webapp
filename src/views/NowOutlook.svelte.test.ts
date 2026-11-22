@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
 import NowOutlook from './NowOutlook.svelte'
+import { priceShown } from '$lib/state/price-shown.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
@@ -40,14 +41,14 @@ async function settle(): Promise<void> {
   await vi.advanceTimersByTimeAsync(200)
 }
 
-it('draws the next twelve hours with the price now, and opens the plan', async () => {
+it('draws the next twelve hours with the price now, which opens the price, and the strip opens the plan', async () => {
   const site = await streaming()
   render(NowOutlook, { props: { site, status: null } })
   await settle()
 
   const head = strip().querySelector('.head')!.textContent!.replace(/\s+/g, ' ')
   expect(head).toMatch(/^NEXT 12 H · TOTAL INCL\. VAT \d+ ÖRE NOW ›$/)
-  expect(strip().querySelector<HTMLAnchorElement>('.price')!.getAttribute('href')).toBe('#/plan')
+  expect(strip().querySelector<HTMLAnchorElement>('.price')!.getAttribute('href')).toBe('#/price')
   expect(strip().querySelector<HTMLAnchorElement>('.open')!.getAttribute('href')).toBe('#/plan')
   // Bars from zero, the price now as a dashed line, and the hours.
   expect(strip().querySelectorAll('svg path').length).toBeGreaterThan(0)
@@ -57,6 +58,29 @@ it('draws the next twelve hours with the price now, and opens the plan', async (
   expect(strip().querySelector('.legend')!.textContent).toMatch(/discharging.*charging/)
   // Never a raw minus sign.
   expect(strip().textContent).not.toMatch(/-\d/)
+})
+
+/* Settings › Price shown: the header names the price the bars draw, and the
+ * figure is that price. */
+it('shows the price this device chose, under its name', async () => {
+  priceShown.setFees(false)
+  priceShown.setVat(false)
+  try {
+    const site = await streaming()
+    render(NowOutlook, { props: { site, status: null } })
+    await settle()
+    const head = strip().querySelector('.head')!.textContent!.replace(/\s+/g, ' ')
+    expect(head).toMatch(/^NEXT 12 H · SPOT EXCL\. VAT \d+ ÖRE NOW ›$/)
+    const spot = Number(/(\d+) ÖRE NOW/.exec(head)![1])
+    const asked = site.prices({ fromMs: Date.now() - 3_600_000, toMs: Date.now() + 3_600_000 })
+    await vi.advanceTimersByTimeAsync(50)
+    const wire = await asked
+    const now = wire.slots.find((x) => Date.now() >= x.startMs && Date.now() < x.startMs + x.durationMs)!
+    expect(spot).toBe(Math.round(now.spotMinor))
+  } finally {
+    priceShown.setFees(true)
+    priceShown.setVat(true)
+  }
 })
 
 it('opens on the battery’s run and shows the figures of the pass a tap chooses', async () => {

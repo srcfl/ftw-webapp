@@ -13,6 +13,7 @@
   import Row from '$lib/ui/Row.svelte'
   import PageBar from '$lib/ui/PageBar.svelte'
   import AppearanceRow from '$lib/ui/AppearanceRow.svelte'
+  import PriceShownGroup from '$lib/ui/PriceShownGroup.svelte'
   import About, { PRIVACY_URL } from '$views/About.svelte'
 
   interface Props {
@@ -36,6 +37,8 @@
     <Group title="Demo home">
       <Row icon="box" label="FTW on your box" value={build} />
     </Group>
+
+    <PriceShownGroup />
 
     <Group>
       <AppearanceRow />

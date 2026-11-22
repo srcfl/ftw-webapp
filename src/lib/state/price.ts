@@ -17,18 +17,26 @@ import type { FtwPriceChartWindow, FtwPriceChartSlot } from '$vendor/ftw/ftw-pri
 
 const MINUTE_MS = 60_000
 
+/** The component's window, and the VAT rate the box taxed the totals at:
+ *  null from a box that does not say it, which is unknown, never zero. */
+export type ChartPrices = FtwPriceChartWindow & { vatPermille: number | null }
+
 /**
  * Build the component's window from the wire's.
  *
  * Slot length crosses as milliseconds and the component counts in minutes, so
  * this divides — exactly, since the component multiplies by the same number
  * to find where a slot ends. Rounding here would move the end of a slot.
+ *
+ * The rate rides along so a caller can show the price this device chose
+ * (`$lib/format/price-shown`); the component reads past it.
  */
-export function chartPrices(wire: Prices): FtwPriceChartWindow {
+export function chartPrices(wire: Prices): ChartPrices {
   return {
     zone: wire.zone,
     currency: wire.currency,
     stale: wire.stale,
+    vatPermille: typeof wire.vatPermille === 'number' ? wire.vatPermille : null,
     slots: wire.slots.map((s) => ({
       tsMs: s.startMs,
       lenMin: s.durationMs / MINUTE_MS,

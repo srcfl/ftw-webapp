@@ -9,11 +9,12 @@
   window chooses it. With no pass, or when the box does something other
   than the plan, the sentence says what comes next.
 
-  A tap on a pass chooses it; a tap anywhere else opens `href`, as the price
-  in the header does. A drag of 4 px or more reads the quarters one at a
-  time: the quarter under the finger lights, and the header names its time
-  and price on the right and what the plan does on the left. What sits
-  under the strip holds still. A plan is not live, so nothing glows.
+  A tap on a pass chooses it; a tap anywhere else opens `href`. The price in
+  the header opens `priceHref`, the price view (xorath, 11 Nov 2026). A drag
+  of 4 px or more reads the quarters one at a time: the quarter under the
+  finger lights, and the header names its time and price on the right and
+  what the plan does on the left. What sits under the strip holds still. A
+  plan is not live, so nothing glows.
 -->
 <script module lang="ts">
   /** Four corners of a rectangle, each an arm long: the lock-on around a quarter. */
@@ -59,16 +60,20 @@
     levelNow?: number | null
     /** The price row's height, in CSS pixels. */
     priceHeight?: number
-    /** Where a tap off the passes, and the price, go. */
+    /** Where a tap off the passes goes. */
     href: string
+    /** Where the price now goes: the price view, else the same as the strip. */
+    priceHref?: string
     /** Say what the colours mean, under the figures. */
     legend?: boolean
   }
 
   let {
     entry, moment, hasCar, quarters = STRIP_QUARTERS, sentence, shorter = [], sentenceFirst = false,
-    priceNow, unit, priceLabel = null, levelNow = null, priceHeight = 112, href, legend = false,
+    priceNow, unit, priceLabel = null, levelNow = null, priceHeight = 112, href, priceHref, legend = false,
   }: Props = $props()
+
+  const priceTo = $derived(priceHref ?? href)
 
   const strip = $derived(buildStrip(entry, moment, hasCar, quarters))
   let width = $state(0)
@@ -251,7 +256,7 @@
       <span class="doing">{quarter.doing.toUpperCase()}</span>
     {/if}
     {#if priceNow !== null}
-      <a class="price" {href} aria-label="Price now, {priceNow} {unit.toLowerCase()}. Opens the plan.">
+      <a class="price" href={priceTo} aria-label="Price now, {priceNow} {unit.toLowerCase()}. Opens {priceTo === href ? 'the plan' : 'the price'}.">
         {#if quarter}
           <span class="mono dim">{quarter.time} ·</span> <span class="fig">{quarter.price ?? '—'}</span>
           <span class="mono dim">{unit}</span>

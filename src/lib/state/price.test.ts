@@ -70,6 +70,14 @@ describe('chartPrices', () => {
   it('maps an empty window to an empty window', () => {
     expect(chartPrices({ ...WIRE, slots: [] }).slots).toEqual([])
   })
+
+  it('carries the VAT rate, and its absence as unknown', () => {
+    // Without it the price a person chose could not be shown with or without
+    // VAT at the box's own rate.
+    expect(chartPrices({ ...WIRE, vatPermille: 250 }).vatPermille).toBe(250)
+    expect(chartPrices({ ...WIRE, vatPermille: 0 }).vatPermille).toBe(0)
+    expect(chartPrices(WIRE).vatPermille).toBeNull()
+  })
 })
 
 /* Telling the shapes of a short answer apart.

@@ -25,6 +25,8 @@
     STALE_AFTER_MS, keptMoment, liveMoment, offPlanSentence, priceWhole, waitingMoment,
   } from '$lib/format/plan-glance'
   import { unitFor } from '$vendor/ftw/price-units.js'
+  import { priceShown } from '$lib/state/price-shown.svelte'
+  import { PRICE_LABEL, choosePrices, priceKind } from '$lib/format/price-shown'
   import PlanStrip from '$lib/ui/PlanStrip.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
 
@@ -45,8 +47,6 @@
   const REASK_MS = 15 * 60_000
   /** Still trying, and not yet failed: the freshness band's "reaching". */
   const REACHING = new Set(['idle', 'handshaking', 'subscribing', 'failed', 'booting'])
-  /** The price the strip shows, until a choice of price lands here. */
-  const PRICE_LABEL = 'TOTAL INCL. VAT'
 
   const plan = new PlanStore(untrack(() => site))
   onDestroy(() => plan.destroy())
@@ -91,6 +91,7 @@
     const mine = ++priceGen
     const fromMs = new Date(nowMs).setHours(0, 0, 0, 0)
     return site.prices({ fromMs, toMs: fromMs + PRICE_HORIZON_MS }).then((wire) => {
+      priceShown.heard(wire)
       if (mine === priceGen) prices = wire
     })
   }
@@ -139,8 +140,10 @@
 
   // ---- The strip ------------------------------------------------------------
 
+  // The price this device chose to show, in the strip and its header.
+  const shown = $derived(prices ? choosePrices(prices, priceShown.choice) : null)
   const currency = $derived(prices?.currency || 'SEK')
-  const entry = $derived(livePlanEntry({ plan: sessionPlan, cars, prices: prices?.slots ?? null, currency, forecast }))
+  const entry = $derived(livePlanEntry({ plan: sessionPlan, cars, prices: shown?.slots ?? null, currency, forecast }))
 
   // A box out of reach may have planned again since: what is on screen is
   // the last plan known, dated and grey. A reconnect still under way is not
@@ -162,7 +165,7 @@
   )
 
   const priceNow = $derived.by(() => {
-    const slot = prices?.slots.find((s) => nowMs >= s.startMs && nowMs < s.startMs + s.durationMs)
+    const slot = shown?.slots.find((s) => nowMs >= s.startMs && nowMs < s.startMs + s.durationMs)
     return slot ? priceWhole(slot.totalMinor, currency) : null
   })
 
@@ -184,9 +187,10 @@
     sentenceFirst={offPlan !== null}
     {priceNow}
     unit={unitFor(currency).label.toUpperCase()}
-    priceLabel={prices ? PRICE_LABEL : null}
+    priceLabel={prices ? PRICE_LABEL[priceKind(priceShown.choice, prices.vatPermille)] : null}
     {levelNow}
     href="#/plan"
+    priceHref="#/price"
     legend
   />
 </section>
