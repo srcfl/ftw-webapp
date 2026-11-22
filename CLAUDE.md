@@ -48,6 +48,15 @@ it is a constraint on engineering, not a note for the designer.
 The test is whether someone who has never heard of a relay, a passkey or a
 kilowatt can open this app and understand their house in one glance.
 
+## The iPhone app is the reference
+
+The web app follows the iPhone app (srcfl/ftw-app) in design language,
+function, tabs and words, as far as the web allows (Fredrik, 22 November
+2026). Port the iPhone's rules, tests and English words rather than writing
+new ones. Where the web cannot do the same (widgets, the watch, haptics),
+say so in the pull request. A change to the iPhone app names what the web
+app owes, and that work lands here in a paired pull request.
+
 ## Non-negotiable invariants
 
 These exist because breaking one of them breaks a promise made to users.
