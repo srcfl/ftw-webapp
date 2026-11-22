@@ -31,6 +31,8 @@
   import { styleForK } from '$lib/format/plan-prefs'
   import { ZoneClock } from '$lib/format/zone-clock'
   import { unitFor } from '$vendor/ftw/price-units.js'
+  import { priceShown } from '$lib/state/price-shown.svelte'
+  import { PRICE_LABEL, choosePrices, priceKind } from '$lib/format/price-shown'
   import PlanStrip from '$lib/ui/PlanStrip.svelte'
   import PlanLegend from '$lib/ui/PlanLegend.svelte'
   import PlanDialCard from '$lib/ui/PlanDialCard.svelte'
@@ -50,8 +52,6 @@
   const REASK_MS = 15 * 60_000
   /** Still trying, and not yet failed: the freshness band's "reaching". */
   const REACHING = new Set(['idle', 'handshaking', 'subscribing', 'failed', 'booting'])
-  /** The price the strip shows, until a choice of price lands here. */
-  const PRICE_LABEL = 'TOTAL INCL. VAT'
   const STYLE_KEY = 'ftw.planStyle'
 
   // The site store is one long-lived object, not a value that changes.
@@ -130,9 +130,12 @@
     const mine = ++priceGen
     const fromMs = new Date(nowMs).setHours(0, 0, 0, 0)
     return site.prices({ fromMs, toMs: fromMs + PRICE_HORIZON_MS }).then((wire) => {
+      priceShown.heard(wire)
       if (mine === priceGen) prices = wire
     })
   })
+  // The price this device chose to show, as on Now.
+  const chosen = $derived(prices ? choosePrices(prices, priceShown.choice) : null)
 
   type Charger = WireLoadpoint & { target_time?: unknown }
   let chargers = $state.raw<Charger[]>([])
@@ -187,7 +190,7 @@
   const currency = $derived(prices?.currency || 'SEK')
   const timeZone = $derived(site.session.box?.tz ?? null)
   const entryOf = (p: WirePlan | null) =>
-    livePlanEntry({ plan: p, cars, prices: prices?.slots ?? null, currency, forecast, daylight, timeZone })
+    livePlanEntry({ plan: p, cars, prices: chosen?.slots ?? null, currency, forecast, daylight, timeZone })
   const entry = $derived(entryOf(sessionPlan))
 
   // A box out of reach may have planned again since: what is on screen is
@@ -215,7 +218,7 @@
   const sentence = $derived(planWords ? `The plan: ${moment.nextText}` : moment.nextText)
   const shorter = $derived(planWords ? moment.nextShorter.map((s) => `The plan: ${s}`) : moment.nextShorter)
 
-  const priceSlot = $derived(prices?.slots.find((s) => minute >= s.startMs && minute < s.startMs + s.durationMs) ?? null)
+  const priceSlot = $derived(chosen?.slots.find((s) => minute >= s.startMs && minute < s.startMs + s.durationMs) ?? null)
   const levelNow = $derived.by(() => {
     const permille = site.session.fields.get(FID.BATTERY_SOC)
     return permille === undefined ? null : Math.round(permille / 10)
@@ -285,7 +288,7 @@
     sentenceFirst={planWords !== null}
     priceNow={priceSlot ? priceWhole(priceSlot.totalMinor, currency) : null}
     unit={unitFor(currency).label.toUpperCase()}
-    priceLabel={prices ? PRICE_LABEL : null}
+    priceLabel={prices ? PRICE_LABEL[priceKind(priceShown.choice, prices.vatPermille)] : null}
     {levelNow}
     priceHeight={style === 'lanes' ? 56 : 112}
     levelHeight={style === 'lanes' ? 50 : 0}
