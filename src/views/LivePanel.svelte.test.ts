@@ -75,6 +75,7 @@ describe('a live line behind a bubble', () => {
     // belongs to Now's startup, not to the panel being opened.
     await import('$lib/state/now-status')
     await import('$lib/state/now-ev-overlay')
+    await import('./NowOutlook.svelte')
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
     const site = await streaming()
