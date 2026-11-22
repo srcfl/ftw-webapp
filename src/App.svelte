@@ -164,11 +164,15 @@
   type BoxViewComponent = (typeof import('$views/Box.svelte'))['default']
   type DemoBoxViewComponent = (typeof import('$views/DemoBox.svelte'))['default']
   type PriceViewComponent = (typeof import('$views/Price.svelte'))['default']
+  type CarViewComponent = (typeof import('$views/Car.svelte'))['default']
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
   let DemoBoxView = $state<DemoBoxViewComponent | null>(null)
   let PriceView = $state<PriceViewComponent | null>(null)
+  let CarView = $state<CarViewComponent | null>(null)
+  /** The car page's title, its car's name, for the bar. */
+  let carTitle = $state('Car')
   let viewLoadError = $state({ history: false, box: false })
   let historyLoad: Promise<void> | null = null
   let boxLoad: Promise<void> | null = null
@@ -275,6 +279,7 @@
   /** The bar's title: the home's name on Now, the tab's name elsewhere. */
   const barTitle = $derived.by(() => {
     if (router.page === 'price') return 'Electricity price'
+    if (router.page === 'car') return carTitle
     switch (displayedRoute ?? router.current) {
       case 'plan': return 'Plan ahead'
       case 'history': return 'History'
@@ -320,9 +325,9 @@
 
   // ---- A page pushed over a tab --------------------------------------------------
 
-  // The price, opened from Now, Plan or History. It covers its tab, which
-  // keeps its place: the page opens at its top, and back returns to where the
-  // tab was. Loaded when first asked for.
+  // The price, opened from Now, Plan or History, and the car, opened from
+  // Now. A page covers its tab, which keeps its place: the page opens at its
+  // top, and back returns to where the tab was. Loaded when first asked for.
   let tabScroll = 0
   let pageShown = false
   $effect.pre(() => {
@@ -330,6 +335,7 @@
     untrack(() => {
       if (page && !pageShown && scrollPane) tabScroll = scrollPane.scrollTop
       if (page === 'price' && !PriceView) void import('$views/Price.svelte').then((m) => (PriceView = m.default))
+      if (page === 'car' && !CarView) void import('$views/Car.svelte').then((m) => (CarView = m.default))
     })
   })
   $effect(() => {
@@ -343,6 +349,8 @@
   })
   /** Opened from History, the price opens on today. */
   const pageToday = $derived(router.page === 'price' && /^#\/price\?(?:.*&)?today(?:&|=|$)/.test(location.hash))
+  /** The page asked for has its code, so it covers its tab. */
+  const pageReady = $derived((router.page === 'price' && PriceView !== null) || (router.page === 'car' && CarView !== null))
 
   /** Development starts on the simulator unless `?pairing` asks to review setup. */
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search) : null
@@ -709,7 +717,7 @@
       </svg>
     </div>
 
-    <div class="pull-surface" class:paged={router.page === 'price' && PriceView !== null} bind:this={pullSurface}>
+    <div class="pull-surface" class:paged={pageReady} bind:this={pullSurface}>
     {#if (resolvingSite || restoringHome) && !pairingFragment}
       <!-- A local read, so this is a frame or two. Deliberately quiet: it is
            not a spinner for a network call, it is the app checking what it
@@ -788,6 +796,12 @@
       {#if router.page === 'price' && PriceView}
         <div class="view page" data-dir="fwd">
           <PriceView {site} today={pageToday} />
+        </div>
+      {/if}
+
+      {#if router.page === 'car' && CarView}
+        <div class="view page" data-dir="fwd">
+          <CarView {site} bind:title={carTitle} />
         </div>
       {/if}
     {/if}

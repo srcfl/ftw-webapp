@@ -40,6 +40,19 @@ export interface WireLoadpoint {
   plan_windows?: unknown
   updated_at_ms?: unknown
   soc_source?: unknown
+  /** The car's own report, from a vehicle driver, kept apart from the box's estimate. */
+  vehicle_soc?: unknown
+  vehicle_soc_age_s?: unknown
+  vehicle_driver?: unknown
+  vehicle_stale?: unknown
+  /** The deadline the box plans for, RFC 3339. */
+  target_time?: unknown
+  goal_complete?: unknown
+  plan_total_wh?: unknown
+  /** The car on this charger, from a box that lists der.car (docs/cars.md). */
+  session?: unknown
+  car_id?: unknown
+  car_identified_by?: unknown
   min_charge_w?: unknown
   max_charge_w?: unknown
   phases?: unknown
@@ -68,6 +81,7 @@ export interface WireLoadpoint {
     surplus_unlock_bat_soc?: unknown
     recurring?: unknown
     days?: unknown
+    finish_at_vehicle_limit?: unknown
   } | null
 }
 
@@ -150,7 +164,21 @@ export interface Loadpoint {
     recurring: boolean
     /** 7-bit weekday mask, bit 0 = Monday. Zero means every day. */
     days: number
+    /** The goal is the car's own limit rather than a percentage. */
+    finishAtVehicleLimit?: boolean
   } | null
+  /** The car's own report of its level, whole percent, and its age when the box answered. */
+  vehicleSocPct?: number
+  vehicleSocAgeS?: number
+  vehicleStale?: boolean
+  /** The deadline the box plans for. */
+  targetTimeMs?: number
+  goalComplete?: boolean
+  planTotalWh?: number
+  /** The car on this charger, from a box that keeps cars. Empty while it does not know which. */
+  carId?: string
+  session?: string
+  carIdentifiedBy?: string
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -176,6 +204,12 @@ export function toLoadpoint(w: WireLoadpoint): Loadpoint {
   const schedPct = pct(sched?.soc) ?? num(sched?.soc_pct)
   const socFraction = num(w.current_soc)
   const boost = w.battery_boost
+  const limit = sched?.finish_at_vehicle_limit === true
+  const vehicleSoc = num(w.vehicle_soc)
+  const target = typeof w.target_time === 'string' ? Date.parse(w.target_time) : NaN
+  const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
+  // Only while a car is plugged in: the box says nothing of a car on an empty bay.
+  const car = w.plugged_in === true ? { session: text(w.session), carId: text(w.car_id), carIdentifiedBy: text(w.car_identified_by) } : null
   return {
     id: typeof w.id === 'string' ? w.id : '',
     ...(typeof w.driver_name === 'string' ? {driverName:w.driver_name} : {}),
@@ -218,16 +252,27 @@ export function toLoadpoint(w: WireLoadpoint): Loadpoint {
       boost?.active !== true && typeof boost?.stop_reason === 'string' && boost.stop_reason !== ''
         ? boost.stop_reason
         : null,
+    ...(vehicleSoc !== null && vehicleSoc >= 0 && vehicleSoc <= 1 && text(w.vehicle_driver) ? { vehicleSocPct: Math.round(vehicleSoc * 100) } : {}),
+    ...(num(w.vehicle_soc_age_s) !== null ? { vehicleSocAgeS: num(w.vehicle_soc_age_s)! } : {}),
+    ...(w.vehicle_stale === true ? { vehicleStale: true } : {}),
+    // Go's zero time means none.
+    ...(Number.isFinite(target) && target > 946_684_800_000 ? { targetTimeMs: target } : {}),
+    ...(w.goal_complete === true ? { goalComplete: true } : {}),
+    ...(num(w.plan_total_wh) !== null ? { planTotalWh: num(w.plan_total_wh)! } : {}),
+    ...(car?.session ? { session: car.session } : {}),
+    ...(car?.carId ? { carId: car.carId } : {}),
+    ...(car?.carIdentifiedBy ? { carIdentifiedBy: car.carIdentifiedBy } : {}),
     schedule:
-      schedMin === null || schedPct === null || schedPct <= 0
+      schedMin === null || ((schedPct === null || schedPct <= 0) && !limit)
         ? null
         : {
-            socPct: schedPct,
+            socPct: schedPct ?? 100,
             timeOfDayMin: schedClock !== null && schedClock >= 0 && schedClock < 1440 ? schedClock : null,
             timeOfDayMinUtc: schedMin,
             recurring: sched!.recurring === true,
             surplusUnlockPct: typeof sched!.surplus_unlock_bat_soc === 'number' ? sched!.surplus_unlock_bat_soc * 100 : 0,
             days: (num(sched!.days) ?? 0) & 0x7f,
+            ...(limit ? { finishAtVehicleLimit: true } : {}),
           },
   }
 }

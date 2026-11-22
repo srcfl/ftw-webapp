@@ -70,6 +70,33 @@ describe('Router', () => {
     expect(location.hash).toBe('')
   })
 
+  /* The car is Now's page: opened from Now's car row, its tab stays Now,
+   * and back returns there. A link straight to it opens it over Now too. */
+  it('opens the car over Now, and back returns there', () => {
+    location.hash = ''
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/car?charger=carport'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBe('car')
+      expect(router.current).toBe('now')
+      location.hash = ''
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('now')
+    } finally {
+      stop()
+    }
+    location.hash = '#/car'
+    const linked = new Router()
+    expect(linked.page).toBe('car')
+    expect(linked.current).toBe('now')
+    linked.back()
+    expect(linked.page).toBeNull()
+    expect(location.hash).toBe('')
+  })
+
   it('closes the page when a tab is chosen', () => {
     location.hash = '#/price'
     const router = new Router()
@@ -83,6 +110,8 @@ describe('pageOf', () => {
   it('reads the page from the address', () => {
     expect(pageOf('#/price')).toBe('price')
     expect(pageOf('#/price?today')).toBe('price')
+    expect(pageOf('#/car')).toBe('car')
+    expect(pageOf('#/car?charger=carport')).toBe('car')
     expect(pageOf('#/plan')).toBeNull()
     expect(pageOf('')).toBeNull()
   })
