@@ -1,9 +1,11 @@
 <!--
   A level as a ring, as the iPhone's LevelRing: a faint track all round and
-  the level lit clockwise from twelve. The lit arc takes the node's colour
-  only when `lit` (a level the box knows, while live); a level FTW assumes is
-  ink. A goal is a short mark across the ring with its figure outside. What
-  sits in the middle is the caller's. A new level turns the arc.
+  the level lit clockwise from twelve. The lit arc takes its colour only when
+  `lit` (a live reading, or a level the box knows); a level FTW assumes is
+  ink. With `glows` it also glows while lit, on the dark ground only; the
+  car's level is a fact and never glows. A goal is a short mark across the
+  ring, with its figure outside when `goalLabel` is given. What sits in the
+  middle is the caller's.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
@@ -13,18 +15,19 @@
     goalPct?: number | null
     /** "80 %" beside the goal's mark. */
     goalLabel?: string | null
-    /** The colour of the lit arc while `lit`, as a token. */
+    /** The colour of the lit arc, as a design role. */
     tint: string
     lit: boolean
+    glows?: boolean
     /** The ring's outer size in px. */
     size?: number
     children?: Snippet
   }
 
-  let { pct, goalPct = null, goalLabel = null, tint, lit, size = 196, children }: Props = $props()
+  let { pct, goalPct = null, goalLabel = null, tint, lit, glows = false, size = 84, children }: Props = $props()
 
-  const thickness = $derived(Math.max(9, size * 0.06))
-  const r = $derived(size / 2 - thickness / 2 - 1)
+  const thickness = $derived(Math.max(5, size * 0.065))
+  const r = $derived(size / 2 - thickness - 1)
   const c = $derived(size / 2)
   const level = $derived(Math.min(100, Math.max(0, pct)))
   const goal = $derived(goalPct === null ? null : Math.min(100, Math.max(0, goalPct)))
@@ -39,21 +42,34 @@
   const label = $derived({ x: c + (r + thickness + 14) * Math.sin(a), y: c - (r + thickness + 14) * Math.cos(a) })
 </script>
 
-<div class="ring" style:width="{size}px" style:height="{size}px">
+<div class="ring" style:width="{size}px" style:height="{size}px" style:--tint={tint}>
   <svg viewBox="0 0 {size} {size}" aria-hidden="true">
     <circle class="track" cx={c} cy={c} {r} stroke-width={thickness} />
-    <circle
-      class="arc"
-      cx={c}
-      cy={c}
-      {r}
-      stroke-width={thickness}
-      pathLength="100"
-      stroke-dasharray="{level} 100"
-      style:stroke={lit ? tint : 'var(--fg-muted)'}
-      style:opacity={level > 0.1 ? 1 : 0}
-      transform="rotate(-90 {c} {c})"
-    />
+    {#if level > 0.1}
+      {#if lit && glows}
+        <circle
+          class="glow"
+          cx={c}
+          cy={c}
+          {r}
+          stroke-width={thickness * 2.4}
+          pathLength="100"
+          stroke-dasharray="{level} 100"
+          transform="rotate(-90 {c} {c})"
+        />
+      {/if}
+      <circle
+        class="arc"
+        class:lit
+        cx={c}
+        cy={c}
+        {r}
+        stroke-width={thickness}
+        pathLength="100"
+        stroke-dasharray="{level} 100"
+        transform="rotate(-90 {c} {c})"
+      />
+    {/if}
     {#if goal !== null}
       <line class="goal" x1={mark.x1} y1={mark.y1} x2={mark.x2} y2={mark.y2} />
       {#if goalLabel}
@@ -76,6 +92,8 @@
   }
 
   svg {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     overflow: visible;
@@ -94,10 +112,26 @@
   }
 
   .arc {
+    stroke: var(--fg-muted);
     stroke-linecap: round;
     transition:
       stroke-dasharray var(--motion-slow) var(--ease),
       stroke var(--motion-base) var(--ease);
+  }
+
+  .arc.lit {
+    stroke: var(--tint);
+  }
+
+  .glow {
+    stroke: var(--tint);
+    stroke-linecap: round;
+    opacity: 0;
+  }
+
+  /* The glow belongs to the dark ground. */
+  :global(html:not([data-theme='light'])) .glow {
+    opacity: 0.18;
   }
 
   .goal {
@@ -120,5 +154,11 @@
     place-items: center;
     padding: 0 14%;
     text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .arc {
+      transition: none;
+    }
   }
 </style>

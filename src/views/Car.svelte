@@ -231,7 +231,7 @@
   {:else if !loaded}
     <!-- The shape of the page, not a spinner. -->
     <div class="placeholder" aria-hidden="true">
-      <LevelRing pct={0} tint="var(--energy-mobility)" lit={false}><span class="figure faint">—</span></LevelRing>
+      <LevelRing pct={0} tint="var(--energy-mobility)" lit={false} size={196}><span class="figure faint">—</span></LevelRing>
       <p class="said">Plugged in · charges at 01:00</p>
       <p class="said">80 % by 07:00 on weekdays</p>
     </div>
@@ -248,6 +248,7 @@
           goalLabel={goal === null ? null : percent(goal)}
           tint="var(--energy-mobility)"
           lit={!!level && level.origin !== 'assumed' && live}
+          size={196}
         >
           <span class="middle">
             <span class="figure" class:faint={!level || level.origin === 'assumed'} data-testid="car-level">{level ? levelFigure(level) : '—'}</span>
