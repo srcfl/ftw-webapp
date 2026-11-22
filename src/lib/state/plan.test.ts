@@ -14,6 +14,7 @@ import { PlanStore } from './plan.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
 import { OP_SET_MODE } from '$lib/protocol/messages'
+import { MOVE_HOLD_MS } from './plan.svelte'
 
 describe('a replan this phone never asked for', () => {
   it('reaches the plan on screen', async () => {
@@ -108,7 +109,7 @@ describe('the mode the Plan store offers a way back from', () => {
     const sent = vi.spyOn(site, 'command')
 
     const first = store.setMode('self_consumption')
-    expect(store.command.kind).toBe('sending')
+    expect(store.sending).toBe(true)
     await store.setMode('idle')
     expect(sent).toHaveBeenCalledTimes(1)
     expect(store.shownMode).toBe('self_consumption')
@@ -117,7 +118,7 @@ describe('the mode the Plan store offers a way back from', () => {
     expect(box.mode).toBe('self_consumption')
     await store.setMode('idle')
     expect(sent).toHaveBeenCalledTimes(2)
-    expect(store.command.kind).toBe('applied')
+    expect(store.change?.result).toBe('applied')
     expect(box.mode).toBe('idle')
     expect(store.shownMode).toBe('idle')
     store.destroy()
@@ -168,6 +169,106 @@ describe('planner preference changes from another client', () => {
     expect(sent.mock.calls[0]).toEqual(['planner.prefs.set', { safety_k: 0.15 }])
     expect(box.batteryExport).toBe('allowed')
     expect(box.safetyK).toBe(0.15)
+    store.destroy()
+    site.destroy()
+  })
+})
+
+// The iPhone's ModeTests, against the simulator.
+describe('a change of how the home is run', () => {
+  async function connected(opts: ConstructorParameters<typeof SimBox>[0] = {}, latencyMs = 0) {
+    const box = new SimBox(opts)
+    const site = new SiteStore('test')
+    const store = new PlanStore(site)
+    site.connect(new LoopbackCarrier(box, { latencyMs }))
+    await vi.waitFor(() => expect(site.session.phase).toBe('streaming'), { timeout: 2_000 })
+    return { box, site, store }
+  }
+
+  it('says sent, received, then what the box did', async () => {
+    const { store, site } = await connected({}, 40)
+    expect(store.label).toBe('Plan')
+    await store.load()
+    expect(store.label).toBe('Plan · Balanced')
+    const change = store.setMode('self_consumption')
+    // At once: the choice, and "Sent". Nothing the box has not said.
+    expect(store.shownMode).toBe('self_consumption')
+    expect(store.actualMode).toBe('planner_passive_arbitrage')
+    expect(store.outcome?.sent).toBe('done')
+    expect(store.outcome?.received).toBe('active')
+    expect(store.outcome?.text).toBe('Sending Own use to your box…')
+    await change
+    expect(store.change?.result).toBe('applied')
+    expect(store.outcome?.done).toBe('done')
+    expect(store.outcome?.text).toBe('Your box now runs Own use.')
+    store.destroy()
+    site.destroy()
+  })
+
+  it('snaps back on a refusal, with the reason in words', async () => {
+    const { store, site } = await connected({ faults: { failPreconditions: true } })
+    await store.setMode('idle')
+    expect(store.change?.result).toEqual({ refused: 'Something changed at home while this was sending. Try again.' })
+    expect(store.outcome?.tone).toBe('failed')
+    expect(store.shownMode).toBe('planner_passive_arbitrage')
+    store.destroy()
+    site.destroy()
+  })
+
+  it('keeps a change taken and never confirmed apart, and shows the box its own mode', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { store, site } = await connected({ faults: { neverConfirm: true } })
+      const change = store.setMode('idle')
+      await vi.advanceTimersByTimeAsync(16_000)
+      await change
+      expect(store.change?.result).toBe('unconfirmed')
+      expect(store.outcome?.tone).toBe('warning')
+      expect(store.shownMode).toBe('planner_passive_arbitrage')
+      store.destroy()
+      site.destroy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends a planning style as a preference, and the sale apart from it', async () => {
+    const { store, site, box } = await connected()
+    await store.load()
+    expect(store.prefs?.safetyK).toBe(0.3)
+    const change = store.setStyle(0.6)
+    expect(store.prefs?.safetyK).toBe(0.6)
+    await change
+    expect(box.safetyK).toBe(0.6)
+    expect(store.outcome?.text).toBe('The planning style is now Careful.')
+    expect(store.label).toBe('Plan · Careful')
+    // The same stop again sends nothing.
+    const sent = vi.spyOn(site, 'command')
+    await store.setStyle(0.6)
+    expect(sent).not.toHaveBeenCalled()
+    // Not yet asked shows off; turning it on asks.
+    expect(store.prefs?.batteryExport).toBe('unknown')
+    expect(store.shownExport).toBe(false)
+    await store.setExport(true)
+    expect(box.batteryExport).toBe('allowed')
+    expect(store.outcome?.text).toBe('The battery may now sell when it pays.')
+    store.destroy()
+    site.destroy()
+  })
+
+  it("sets the plan a change of the person's own brought beside the one before", async () => {
+    const { store, site } = await connected()
+    await store.load()
+    const before = store.plan!
+    store.take(before)
+    await store.setMode('self_consumption')
+    await vi.waitFor(() => expect(store.plan!.rev).toBeGreaterThan(before.rev))
+    store.take(store.plan)
+    expect(store.move?.before.rev).toBe(before.rev)
+    // The box's own replan, past the hold, ends the comparison.
+    const later = { ...store.plan!, rev: store.plan!.rev + 1 }
+    store.take(later, Date.now() + MOVE_HOLD_MS + 1)
+    expect(store.move).toBeNull()
     store.destroy()
     site.destroy()
   })

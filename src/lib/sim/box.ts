@@ -56,6 +56,7 @@ import {
   OP_CAR_REMOVE,
   carriesOverSession,
   isRetryable,
+  type Plan,
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
 import { SimApi, evPluggedIn } from './api'
@@ -446,6 +447,7 @@ export class SimBox {
       }),
       liveReading: () => this.#lastReading,
       plannerPrefs: () => this.plannerPrefsBody(),
+      plan: () => this.planNow(),
     })
   }
 
@@ -1100,8 +1102,10 @@ export class SimBox {
     this.#sendPlan(id)
   }
 
-  #sendPlan(id?: number): void {
-    const plan = buildPlan({
+  /** The plan as the box holds it now: what plan.get sends, and what the
+   *  planner's own document describes. */
+  planNow(): Plan {
+    return buildPlan({
       house: this.house,
       mode: this.#mode,
       nowMs: this.#now(),
@@ -1111,6 +1115,10 @@ export class SimBox {
       rev: this.#planRev,
       stale: this.faults.planStale,
     })
+  }
+
+  #sendPlan(id?: number): void {
+    const plan = this.planNow()
 
     this.#send(
       {

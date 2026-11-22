@@ -75,7 +75,7 @@ export class SlotGrid {
 /** The item that holds in `a..<b`: the one running at `a`, else the first to
  *  start before `b`. The box starts its plan the moment it makes it, so the
  *  first slot often begins inside the quarter running now. */
-function covering<T extends { startMs: number; durationMs: number }>(items: readonly T[], a: number, b: number): T | null {
+export function covering<T extends { startMs: number; durationMs: number }>(items: readonly T[], a: number, b: number): T | null {
   if (items.length === 0) return null
   let lo = 0, hi = items.length
   while (lo < hi) {
@@ -511,6 +511,10 @@ export const LANES_BOTTOM = 25
 export interface StripLayout {
   width: number
   plotWidth: number
+  /** The battery level's row, between the lanes and the price: none on Now. */
+  levelHeight: number
+  /** Where a level sits in its row, 100 % at the top. */
+  levelY(pct: number): number
   priceTop: number
   priceHeight: number
   priceBottom: number
@@ -522,15 +526,21 @@ export interface StripLayout {
   span(first: number, last: number): { x0: number; x1: number }
 }
 
-export function stripLayout(strip: PlanStrip, width: number, priceHeight: number, axis = 10): StripLayout {
-  const gutter = Math.ceil(axis * 2.4) + 4
+export function stripLayout(strip: PlanStrip, width: number, priceHeight: number, axis = 10, levelHeight = 0): StripLayout {
+  // Room for "600", or for "100 %" beside a level row.
+  const gutter = Math.ceil(axis * (levelHeight > 0 ? 3.4 : 2.4)) + 4
   const plotWidth = Math.max(0, width - gutter)
-  const priceTop = LANES_BOTTOM
+  const priceTop = LANES_BOTTOM + levelHeight
   const priceBottom = priceTop + priceHeight
   const hoursTop = priceBottom + 3
+  // 100 % and 0 % clear of the lanes, and 0 %'s figure clear of the price's top figure.
+  const levelTop = LANES_BOTTOM + 5
+  const levelBottom = priceTop - Math.max(14, Math.ceil(axis * 1.2))
   return {
     width,
     plotWidth,
+    levelHeight,
+    levelY: (pct) => levelBottom - (Math.min(100, Math.max(0, pct)) / 100) * (levelBottom - levelTop),
     priceTop,
     priceHeight,
     priceBottom,

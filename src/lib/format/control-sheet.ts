@@ -6,7 +6,6 @@
 
 import type { SessionPhase } from '$lib/protocol/session'
 import type { CarrierState, Source, SourceState } from '$lib/protocol/types'
-import { styleForK } from './plan-prefs'
 import { REACHING_FOR_MS, clock } from '$lib/state/status-line'
 
 export type AnswerTone = 'ok' | 'neutral' | 'warning' | 'alarm' | 'stale'
@@ -104,22 +103,5 @@ export function readingsWords(r: {
     : "Can't reach your box"
 }
 
-/** The iPhone's names for the box's modes. A mode this app has never heard
- *  of keeps the box's own label: the box is the authority on what exists. */
-const MODE_NAMES: Record<string, string> = {
-  planner_passive_arbitrage: 'Plan',
-  planner_arbitrage: 'Plan, selling too',
-  planner_self: 'Plan for own use',
-  planner_cheap: 'Plan for cheap hours',
-  self_consumption: 'Own use',
-  peak_shaving: 'Peak shaving',
-  charge: 'Charge the battery',
-  idle: 'Stop batteries',
-}
-
-/** "Plan · Balanced", or a manual mode's name. Null while no mode is known. */
-export function modeLabel(key: string | null | undefined, boxLabel: string | null | undefined, safetyK: number | null): string | null {
-  if (!key) return null
-  if (key.startsWith('planner_') && safetyK !== null) return `Plan · ${styleForK(safetyK).style.name}`
-  return MODE_NAMES[key] ?? boxLabel ?? key
-}
+/** "Plan · Balanced", or a manual mode's name, in the iPhone's words. */
+export { modeLabel } from './mode-words'
