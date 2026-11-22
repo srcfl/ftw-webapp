@@ -62,7 +62,9 @@ export interface ControlFeedback {
   limit_room_w?: number | null
   /** "device" or "learned". */
   limit_source?: string
-  /** "grid_import", "grid_export", "battery_current", "battery_power" or "battery_reported". */
+  /** Learned: "grid_import", "grid_export", "battery_current" or "battery_power".
+   *  Reported: "battery_reported", or "inverter_import" / "inverter_export" when
+   *  the inverter has no grid headroom left; limit_w is then that headroom. */
   limit_kind?: string
   /** How many runs showed a learned limit, since when, and the limit it replaced. */
   limit_seen?: number | null

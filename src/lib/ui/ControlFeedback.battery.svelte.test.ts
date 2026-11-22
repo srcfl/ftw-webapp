@@ -34,6 +34,14 @@ it('shows a limit the battery reports as calm', () => {
   expect(shown()).not.toMatch(/battery_limit|battery_reported|limit_/)
 })
 
+it('names the inverter when its grid headroom is gone', () => {
+  render(ControlFeedback, { value: [row({ reason: 'battery_limit', limit_source: 'device', limit_kind: 'inverter_import', limit_w: 0 })] })
+  expect(screen.getByRole('heading', { name: /Limited by the inverter/ })).toBeTruthy()
+  expect(screen.getByText('The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.')).toBeTruthy()
+  expect(tone()).toBe('neutral')
+  expect(shown()).not.toMatch(/inverter_import|battery_limit|limit_/)
+})
+
 it('shows standby as a warning with a next step', () => {
   render(ControlFeedback, { value: [row({ status: 'not_following', severity: 'warning', reason: 'device_standby',
     requested_w: -2800, sent_w: -2800, actual_w: 0 })] })
