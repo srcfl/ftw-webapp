@@ -2,8 +2,9 @@
  *
  * Ported from the iPhone's PriceDay (ftw-app, FTWShared). What the day
  * averaged, what its cheapest slot cost and when, and the day drawn midnight
- * to midnight beside the nodes' own days. The figure is the total, what the
- * household pays, as every other price in the app is.
+ * to midnight beside the nodes' own days. The figure is the slots' total, which
+ * the caller fills with the price this device chose to show
+ * (`$lib/format/price-shown`), as every other price in the app is.
  *
  * Holes are holes. A slot the box has no price for draws nothing, weighs
  * nothing in the average and is said in words, so a day the box never fetched

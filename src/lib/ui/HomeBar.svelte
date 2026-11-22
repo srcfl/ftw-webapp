@@ -27,9 +27,11 @@
     retry?: (() => void) | null
     /** Open the pairing screen from a phone that already has a home. */
     wayBack?: (() => void) | null
+    /** Back from a page pushed over the tab, drawn left of the title. */
+    back?: (() => void) | null
   }
 
-  let { site, title, demo = false, connectHelp = null, retry = null, wayBack = null }: Props = $props()
+  let { site, title, demo = false, connectHelp = null, retry = null, wayBack = null, back = null }: Props = $props()
 
   let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false)
   $effect(() => {
@@ -103,7 +105,12 @@
   }
 </script>
 
-<header class="bar">
+<header class="bar" class:paged={back !== null}>
+  {#if back}
+    <button type="button" class="back" aria-label="Back" onclick={back}>
+      <svg viewBox="0 0 10 18" aria-hidden="true"><path d="M8.5 1.5 1.5 9l7 7.5" /></svg>
+    </button>
+  {/if}
   <h1 class="title">{title}</h1>
   <button
     type="button"
@@ -140,6 +147,34 @@
     gap: 1px;
     padding: var(--space-2) var(--space-4) var(--space-3);
     background: var(--surface);
+  }
+
+  /* A page's bar: the way back on the left, as the iPhone's. */
+  .bar.paged {
+    grid-template-columns: 44px minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+
+  .back {
+    grid-row: span 2;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface-raised);
+    color: var(--fg);
+  }
+
+  .back svg {
+    width: 10px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .title {

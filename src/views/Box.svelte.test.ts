@@ -112,10 +112,25 @@ describe('leaving, from the phone', () => {
     // The home's name, off this phone's own disk, heads the first group.
     await screen.findByRole('heading', { name: 'Home' })
     const rows = [...document.querySelectorAll('.ftw-row')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())
-    const order = ['FTW on your box', 'Phones', 'Notifications', 'If you lose this phone', 'Remove this phone', 'Appearance', 'About FTW', 'Privacy']
+    const order = ['FTW on your box', 'Phones', 'Notifications', 'If you lose this phone', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
     const found = order.map((label) => rows.findIndex((r) => r.startsWith(label)))
     expect(found.every((i) => i >= 0), rows.join(' | ')).toBe(true)
     expect([...found].sort((a, b) => a - b)).toEqual(found)
+  })
+
+  /* Settings › Price shown: two switches for every price on this device,
+   * the footer naming what is shown. */
+  it('chooses the price shown, and names it', async () => {
+    mounted()
+    await screen.findByRole('heading', { name: 'Price shown' })
+    const footer = () => screen.getByRole('heading', { name: 'Price shown' }).closest('.group')!.querySelector('.footer')!.textContent
+    expect(footer()).toContain('TOTAL INCL. VAT')
+    const fees = screen.getByRole('switch', { name: 'With grid fee and tax' })
+    fees.click()
+    await vi.waitFor(() => expect(footer()).toContain('SPOT INCL. VAT'))
+    expect(localStorage.getItem('ftw.price.fees')).toBe('false')
+    screen.getByRole('switch', { name: 'With grid fee and tax' }).click()
+    await vi.waitFor(() => expect(footer()).toContain('TOTAL INCL. VAT'))
   })
 
   it('says what this web app is, on About', async () => {
