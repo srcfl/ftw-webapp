@@ -104,7 +104,81 @@ describe('Router', () => {
     expect(router.page).toBeNull()
     expect(router.current).toBe('plan')
   })
+
+  /* History, a node's page, then Plan: back from Plan is History, as the
+   * person left it, never the page over Plan. */
+  it('leaves a page out of the way back when a tab is chosen', async () => {
+    location.hash = '#/history'
+    await settled()
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/node/grid'
+      await settled()
+      expect(router.page).toBe('node/grid')
+      const depth = history.length
+      router.go('plan')
+      await settled()
+      expect(location.hash).toBe('#/plan')
+      // The page's entry became Plan's.
+      expect(history.length).toBe(depth)
+      history.back()
+      await settled()
+      expect(location.hash).toBe('#/history')
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('history')
+    } finally {
+      stop()
+    }
+  })
+
+  /* The tab under the page, tapped, is back to it. */
+  it('goes back to the tab under the page when that tab is chosen', async () => {
+    location.hash = '#/history'
+    await settled()
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/price?today'
+      await settled()
+      const depth = history.length
+      router.go('history')
+      await settled()
+      expect(location.hash).toBe('#/history')
+      expect(history.length).toBe(depth)
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('history')
+    } finally {
+      stop()
+    }
+  })
+
+  /* A link opened the price over Now. A tab tap puts Now where the page
+   * was, so back from the tab is Now. */
+  it('puts Now under the tab chosen from a linked page', async () => {
+    location.hash = '#/price'
+    await settled()
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      router.go('plan')
+      await settled()
+      expect(location.hash).toBe('#/plan')
+      history.back()
+      await settled()
+      expect(location.hash).toBe('')
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('now')
+    } finally {
+      stop()
+    }
+  })
 })
+
+/** The browser's hash changes and its back arrive as tasks. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 10))
+}
 
 describe('pageOf', () => {
   it('reads the page from the address', () => {
