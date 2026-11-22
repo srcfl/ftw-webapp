@@ -1,25 +1,51 @@
 <!--
-  History — the second screen.
+  History: what the home did today, as the box recorded it.
 
-  Now answers "what is my house doing". This answers "what did it do", which
-  is a different question and needs a different shape: a range, a chart, and
-  the numbers under wherever the finger is.
+  The iPhone's History (ftw-app, HistoryTab.swift). What it saved first, a
+  door into the savings page; then a row per node with the day's energy in
+  its own words and the shape of the day so far, every row on the same
+  midnight-to-midnight axis; then the day's price. Dated, never live: the
+  rows read the five-minute tiles, painted from the cache first, and the
+  foot says where they end.
 
-  Everything around the series is DOM and CSS — labels reflow, respect the
-  text size the user set, and are readable to a screen reader. Only the series
-  itself is canvas, because that is the part with two thousand points in it.
+  The web's longer charts have no place on the iPhone's History. They sit
+  under the rows, behind one closed disclosure, so an expert keeps them.
 
   Loaded on demand, so none of this sits on the path to the first frame.
 -->
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte'
-  import Chart from '$lib/ui/Chart.svelte'
-  import Energy from '$views/Energy.svelte'
-  import { axisOf, ticksOf, trendSpanMs, type Domain, type Trace } from '$lib/ui/chart'
-  import { formatPower, formatScaleWatts } from '$lib/format/power'
-  import { MISSING_SAMPLE } from '$lib/protocol/messages'
-  import { HistoryStore, RANGES, RANGE_KEYS, type RangeKey } from '$lib/state/history.svelte'
+  import { onDestroy, onMount, untrack, type Component } from 'svelte'
+  import DaySpark from '$lib/ui/DaySpark.svelte'
+  import NodeSymbol from '$lib/ui/NodeSymbol.svelte'
+  import LivePanel, { type LiveRole } from './LivePanel.svelte'
+  import LongerPeriods from './LongerPeriods.svelte'
+  import Savings from './Savings.svelte'
+  import { HistoryStore } from '$lib/state/history.svelte'
+  import { SavingsStore } from '$lib/state/savings.svelte'
+  import { CarEnergyStore } from '$lib/state/car-energy.svelte'
   import { askWhenLive } from '$lib/state/ask.svelte'
+  import { NODE_TITLE } from '$lib/state/ring'
+  import { savingsGlance } from '$lib/format/savings-glance'
+  import {
+    carWhSince,
+    clock,
+    dayFoot,
+    dayLine,
+    dayMissing,
+    dayNodes,
+    daySamples,
+    dayShape,
+    midnightOf,
+    nextMidnight,
+    told,
+    twoWay,
+    type DayNode,
+  } from '$lib/format/day'
+  import { priceDay, priceDayShape } from '$lib/format/price-day'
+  import { barSpark, emptySpark, lineSpark, priceSpark, type Spark } from '$lib/ui/spark'
+  import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
+  import type { Prices } from '$lib/protocol/messages'
+  import { activeCurrency } from '$vendor/ftw/price-units.js'
   import type { SiteStore } from '$lib/state/site.svelte'
 
   interface Props {
@@ -30,462 +56,597 @@
 
   let { site, active = true }: Props = $props()
 
-  // The site store is one long-lived object, not a value that changes. Reading
-  // it once at construction is the intent, so say so rather than leaving a
-  // warning for the next person to wonder about.
-  const history = new HistoryStore(untrack(() => site))
-  onDestroy(() => history.destroy())
+  /** From contract/registry.yaml: the box keeps five-minute history. */
+  const CAP_HISTORY_5M = 'history.5m'
+  /** From contract/registry.yaml: the box has prices for its zone. */
+  const CAP_PRICE_SPOT = 'price.spot'
 
-  // Colour carries meaning here and comes from tokens.css, never from a hex
-  // value written into a component.
-  const traces: Trace[] = [
-    { name: 'grid_w', label: 'Grid', colorVar: '--energy-import' },
-    { name: 'pv_w', label: 'Solar', colorVar: '--energy-generation' },
-    { name: 'battery_w', label: 'Battery', colorVar: '--energy-storage' },
-    { name: 'load_w', label: 'House', colorVar: '--fg-dim' },
-  ]
-
-  // A ticking clock, coarse on purpose: the only thing it feeds is a name
-  // that changes every five minutes. A bare Date.now() in the closure below
-  // would never re-fire the effect it lives in.
+  // The minute, coarse on purpose: it moves the tick on each strip and the
+  // names the asks go under, never a reading.
   let nowMs = $state(Date.now())
-
   onMount(() => {
-    const t = setInterval(() => (nowMs = Date.now()), 60_000)
+    const t = setInterval(() => (nowMs = Date.now()), 30_000)
     return () => clearInterval(t)
   })
 
-  // Asked for when the session is up, again whenever it comes back, and again
-  // after a window the box could not serve. The cached tiles are already on
-  // screen by then; what a drop cost was the difference between them and now,
-  // and on mount alone nothing ever went back for it. The range in flight is
-  // whichever one is selected, so a reconnect refills the chart the user is
-  // actually looking at.
-  //
-  // The window always ends at this moment, so which five minutes "this
-  // moment" is belongs in the name — the chart's own step, and the note
-  // below promises a point for each of them. Without it a connection that
-  // never drops never re-asks, and the right edge is labelled "now" all
-  // afternoon. Each re-ask is a cheap delta: the have-list already covers
-  // everything held.
+  const midnight = $derived(midnightOf(nowMs))
+  const dayEnd = $derived(nextMidnight(midnight))
+  const elapsed = $derived(Math.min(1, Math.max(0, (nowMs - midnight) / (dayEnd - midnight))))
+  const visible = $derived(active && site.documentVisible)
+
+  // ---- The savings page, as #/history?savings ------------------------------
+
+  // A sub-page in the hash, as Box's version page is: the back button and a
+  // tap on the History tab both lead back to the rows.
+  const SAVINGS_HASH = /^#\/history\?(?:.*&)?savings(?:&|=|$)/
+  let savingsOpen = $state(false)
+  let pushed = false
+  let page = $state<HTMLElement | null>(null)
+
+  onMount(() => {
+    const read = () => (savingsOpen = SAVINGS_HASH.test(location.hash))
+    read()
+    addEventListener('hashchange', read)
+    return () => removeEventListener('hashchange', read)
+  })
+
+  $effect(() => {
+    if (savingsOpen) page?.scrollIntoView?.({ block: 'start' })
+  })
+
+  function openSavings(): void {
+    pushed = true
+    location.hash = '#/history?savings'
+  }
+
+  function closeSavings(): void {
+    if (pushed) {
+      pushed = false
+      history.back()
+    } else {
+      location.replace('#/history')
+    }
+  }
+
+  // ---- What it saved -------------------------------------------------------
+
+  const savings = new SavingsStore(untrack(() => site))
+  const hasPassthrough = $derived(site.session.caps.has(CAP_API_PASSTHROUGH))
+  // Until the box has said what it offers, the figure holds its place.
+  const showSavings = $derived(!site.heardFromBox || hasPassthrough)
+
+  askWhenLive(
+    untrack(() => site),
+    () => (visible && hasPassthrough ? `savings 7 ${Math.floor(nowMs / 900_000)}` : null),
+    () => savings.load('week', 7)
+  )
+
+  // ---- Prices for the day --------------------------------------------------
+
+  let prices = $state.raw<(Prices & { fromMs: number }) | null>(null)
+  const hasPrices = $derived(site.session.caps.has(CAP_PRICE_SPOT))
+  const currency = $derived(prices?.currency || activeCurrency())
+
+  askWhenLive(
+    untrack(() => site),
+    () => (visible && !savingsOpen && hasPrices ? `prices ${midnight}` : null),
+    async () => {
+      const fromMs = midnight
+      const wire = await site.prices({ fromMs, toMs: nextMidnight(fromMs) })
+      prices = { ...wire, fromMs }
+    }
+  )
+
+  const glance = $derived(savingsGlance('day', savings.week, savings.problem, nowMs, currency))
+
+  // ---- Today, node by node -------------------------------------------------
+
+  const today = new HistoryStore(untrack(() => site), (now) => ({ fromMs: midnightOf(now), toMs: now, res: '5m' }))
+  onDestroy(() => today.destroy())
+
+  const keepsHistory = $derived(!site.heardFromBox || site.session.caps.has(CAP_HISTORY_5M))
+
+  // Asked when the five minutes turn while the rows are on screen, as the
+  // iPhone asks: the tiles already held go along, so each ask is a delta.
+  askWhenLive(
+    untrack(() => site),
+    () => (visible && !savingsOpen && keepsHistory ? `today ${Math.floor(nowMs / 300_000)}` : null),
+    () => today.load()
+  )
+
+  const COLOR: Record<DayNode, string> = {
+    solar: 'var(--energy-generation)',
+    home: 'var(--fg)',
+    battery: 'var(--energy-storage)',
+    grid: 'var(--energy-import)',
+    car: 'var(--energy-mobility)',
+  }
+
+  // Which nodes the home has, as one string: the stream lands every second,
+  // and a name that did not change stops here rather than redrawing the rows.
+  const nodeKey = $derived(dayNodes(site.session.fields).join(' '))
+  const nodes = $derived((nodeKey ? nodeKey.split(' ') : []) as DayNode[])
+
+  // The car, from the box's energy ledger: the tiles carry none. Asked only
+  // for a home with a car, and again when the hour turns, as the iPhone asks.
+  const car = new CarEnergyStore(untrack(() => site))
+  const hasCar = $derived(nodes.includes('car'))
   askWhenLive(
     untrack(() => site),
     () =>
-      active && site.documentVisible
-        ? `${history.range} ${Math.floor(nowMs / 300_000)}`
+      visible && !savingsOpen && hasCar && hasPassthrough
+        ? `car ${midnight} ${Math.floor(nowMs / 3_600_000)}`
         : null,
-    () => history.load()
+    () => car.load(midnight)
   )
 
-  const frame = $derived(history.frame)
-  const hasData = $derived((frame?.points ?? 0) > 0)
+  interface Row {
+    node: DayNode
+    line: string
+    note: string | null
+    /** The box said; false holds the row's shape until it does. */
+    known: boolean
+    spark: Spark
+  }
 
-  /** Tall enough for a day to have a shape, short enough to sit above the fold. */
-  const CHART_H = 200
+  const pending = $derived(today.loading || (!today.loaded && today.error === null))
 
-  // The axis is computed here, not inside the chart, so the numbers printed
-  // down the side and the rules drawn on the canvas come from one call. They
-  // used to be two, and the canvas was the only one that knew about them.
-  const axis = $derived.by((): Domain => (frame ? axisOf(frame.columns, history.lockedDomain) : [0, 0]))
+  function rowOf(node: DayNode): Row {
+    const length = nextMidnight(midnight) - midnight
+    if (node === 'car') {
+      if (!car.loaded) {
+        return car.problem
+          ? { node, line: car.problem, note: null, known: true, spark: emptySpark(false) }
+          : { node, line: dayShape(node), note: null, known: false, spark: emptySpark(false) }
+      }
+      const hours = car.hours
+        .filter((h) => h.startMs + h.lenMs > midnight)
+        .map((h) => ({ at: (h.startMs - midnight) / length, width: h.lenMs / length, wh: h.wh }))
+      const wh = carWhSince(car.hours, midnight)
+      return { node, line: dayLine(node, { inWh: wh, outWh: 0, missingMs: 0 }), note: null, known: true, spark: barSpark(hours) }
+    }
+    const samples = daySamples(today.frame, node, midnight, pending, today.knownToMs)
+    const e = told(samples, midnight, today.loaded && !pending)
+    if (!e) {
+      return today.error
+        ? { node, line: today.error, note: null, known: true, spark: emptySpark(twoWay(node)) }
+        : { node, line: dayShape(node), note: null, known: false, spark: emptySpark(twoWay(node)) }
+    }
+    const points = samples.map((s) =>
+      s.watts === null ? null : { at: (s.startMs - midnight) / length, w: s.watts }
+    )
+    return { node, line: dayLine(node, e), note: dayMissing(e), known: true, spark: lineSpark(points, twoWay(node)) }
+  }
 
-  const ticks = $derived(ticksOf(axis))
+  const rows = $derived(nodes.map(rowOf))
 
-  /**
-   * The gridline numbers, and which way is which.
-   *
-   * Magnitudes only — the wire's minus sign is right for the wire and wrong
-   * for a person, so the direction is a word on the outermost rule each side
-   * rather than a sign on every one of them.
-   */
-  const yLabels = $derived.by(() => {
-    const [min, max] = axis
-    const span = max - min || 1
-    const positive = ticks.filter((t) => t > 0)
-    const negative = ticks.filter((t) => t < 0)
-    const highest = positive[positive.length - 1]
-    const lowest = negative[0]
-
-    return ticks.map((value) => ({
-      value,
-      at: (max - value) / span,
-      text: value === 0 ? '0' : formatScaleWatts(value),
-      dir: value === highest ? 'in' : value === lowest ? 'out' : null,
-    }))
+  const priceRow = $derived.by(() => {
+    if (!prices || prices.fromMs !== midnight) {
+      return { line: priceDayShape(currency), note: null as string | null, known: false, spark: priceSpark([]) }
+    }
+    const d = priceDay(prices.slots, midnight, dayEnd, currency, (ms) => clock(ms))
+    return { line: d.line, note: d.note, known: true, spark: priceSpark(d.bars) }
   })
 
-  /** Whole hours or whole days, whichever the span makes readable. */
-  const axisLabels = $derived.by(() => {
-    if (!frame || frame.points === 0) return []
-    const span = frame.points * frame.stepMs
-    const opts: Intl.DateTimeFormatOptions =
-      span <= 36 * 3_600_000
-        ? { hour: '2-digit', minute: '2-digit' }
-        : { day: 'numeric', month: 'short' }
-    const fmt = new Intl.DateTimeFormat(undefined, opts)
+  // Never later than now: the box's last answer is the freshest now there is.
+  const foot = $derived(today.error ?? dayFoot(today.frame, Math.max(nowMs, today.knownToMs), midnight))
 
-    // Three. Five fit the card and not the phone it is held on. The window
-    // always ends at this moment, and on a 24 h range both ends otherwise
-    // print the same clock time, which reads as a fault rather than a day.
-    return [0, 0.5, 1].map((f) => ({
-      at: f,
-      text:
-        f === 1
-          ? 'now'
-          : fmt.format(new Date(frame.startMs + f * (frame.points - 1) * frame.stepMs)),
-    }))
+  // ---- What a tap opens ----------------------------------------------------
+
+  // Today's device sheet for now; a node's own day comes later.
+  const ROLE: Record<Exclude<DayNode, 'car'>, LiveRole> = {
+    solar: 'pv',
+    home: 'load',
+    battery: 'battery',
+    grid: 'grid',
+  }
+
+  let liveRole = $state<LiveRole | null>(null)
+  let carOpen = $state(false)
+  let EvPanel = $state<Component<{ site: SiteStore; onclose: () => void }> | null>(null)
+
+  function openNode(node: DayNode): void {
+    if (node !== 'car') {
+      liveRole = ROLE[node]
+      return
+    }
+    carOpen = true
+    if (!EvPanel) void import('./EvPanel.svelte').then((m) => (EvPanel = m.default))
+  }
+
+  function openPrices(): void {
+    location.hash = '#/plan'
+  }
+
+  // ---- Longer periods ------------------------------------------------------
+
+  let longerOpen = $state(false)
+  let longerSeen = $state(false)
+  $effect(() => {
+    if (longerOpen) longerSeen = true
   })
-
-  /**
-   * How far apart the points are, in words.
-   *
-   * Taken from the frame's step rather than the resolution: a wide window is
-   * served from the hourly store with whole buckets averaged together, so
-   * "every hour" would be the wrong answer even though the store was hourly.
-   */
-  function stepWords(stepMs: number): string {
-    if (stepMs < 3_600_000) return `${Math.round(stepMs / 60_000)} minutes`
-    const hours = Math.round(stepMs / 3_600_000)
-    if (hours === 1) return 'hour'
-    if (hours === 24) return 'day'
-    return `${hours} hours`
-  }
-
-  /** The chart only trends resolutions finer than its 30-minute window. */
-  function trendWords(stepMs: number): string | null {
-    const spanMs = trendSpanMs(stepMs)
-    if (spanMs === 0) return null
-    return `${Math.round(spanMs / 60_000)} min trend · ${Math.round(stepMs / 60_000)} min box readings · exact on touch`
-  }
-
-  /**
-   * How much of the window went missing, in the unit a person would say.
-   *
-   * Rounded to hours alone, every gap under thirty minutes printed "0 h" —
-   * a note that names a fault and then measures it at nothing. Minutes
-   * under an hour, whole hours from there, and never a zero of any unit:
-   * the note only exists because something is missing.
-   */
-  function missingWords(ms: number): string {
-    if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / 60_000))} min`
-    return `${Math.round(ms / 3_600_000)} h`
-  }
-
-  const stamp = $derived.by(() => {
-    const at = history.cursorAtMs
-    if (at === null) return null
-    return new Intl.DateTimeFormat(undefined, {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(at))
-  })
-
-  function valueAt(name: string): number | null {
-    if (!frame) return null
-    const column = frame.columns[frame.names.indexOf(name)]
-    if (!column || column.length === 0) return null
-
-    // With no cursor the latest reading is the useful one — it is what the
-    // eye lands on anyway, and it matches the Now screen.
-    const index = history.cursor ?? column.length - 1
-    const v = column[index]
-    return v === undefined || v === MISSING_SAMPLE ? null : v
-  }
-
-  /** How much of the window the box had nothing for. */
-  const missingMs = $derived(history.gaps.reduce((sum, g) => sum + (g.toMs - g.fromMs), 0))
 </script>
 
-<section class="history">
-  <!-- What the house used, made, bought and sold, day by day. First because
-       it is the question people open this screen with; the power trace under
-       it answers a different and narrower one. -->
-  <Energy {site} {active} />
+{#snippet chevron()}
+  <svg class="chevron" viewBox="0 0 8 14" aria-hidden="true">
+    <path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+{/snippet}
 
-  <hr />
+{#snippet dayRow(title: string, line: string, note: string | null, known: boolean)}
+  <span class="head">
+    <span class="title">{title}</span>
+    {@render chevron()}
+  </span>
+  <span class="line" class:redacted={!known}>{line}</span>
+  {#if note}<span class="note">{note}</span>{/if}
+{/snippet}
 
-  <header>
-    <h2 class="label">Power, minute by minute</h2>
-    <div class="ranges" role="group" aria-label="Time range">
-      {#each RANGE_KEYS as key (key)}
-        <button
-          type="button"
-          class="range"
-          aria-pressed={history.range === key}
-          onclick={() => history.select(key as RangeKey)}
-        >
-          {RANGES[key].label}
-        </button>
-      {/each}
-    </div>
-  </header>
+{#snippet priceItem()}
+  <li>
+    <button
+      type="button"
+      class="row"
+      onclick={openPrices}
+      aria-label={priceRow.known ? `Electricity price: ${priceRow.line}` : 'Electricity price, not read yet'}
+    >
+      <span class="mark price"><NodeSymbol node="price" /></span>
+      <span class="body">
+        {@render dayRow('Electricity price', priceRow.line, priceRow.note, priceRow.known)}
+        <DaySpark spark={priceRow.spark} color="var(--fg)" {elapsed} gap={0.5} />
+      </span>
+    </button>
+  </li>
+{/snippet}
 
-  <!-- The chart's height is published to the CSS so the placeholder can be
-       sized from it: the card must not jump when one swaps for the other. -->
-  <div class="plot" style:--chart-h="{CHART_H}px">
-    {#if hasData && frame}
-      <!-- The scale is DOM text beside the canvas, not pixels on it, so it
-           reflows and respects the text size the reader chose. It is hidden
-           from a screen reader on purpose: rungs on an axis are no use read
-           aloud, and the readout below carries the same numbers in words. -->
-      <div class="frame">
-        <div class="scale" aria-hidden="true" style:height="{CHART_H}px">
-          {#each yLabels as label (label.value)}
-            <span class="ytick num" style:top="{label.at * 100}%">
-              {label.text}
-              {#if label.dir}<em class="label">{label.dir}</em>{/if}
-            </span>
-          {/each}
-        </div>
-        <Chart
-          {frame}
-          {traces}
-          {axis}
-          {ticks}
-          height={CHART_H}
-          cursor={history.cursor}
-          onCursor={(i) => (history.cursor = i)}
-        />
-        <div class="axis" aria-hidden="true">
-          {#each axisLabels as label (label.at)}
-            <span class="tick num" style:left="{label.at * 100}%">{label.text}</span>
-          {/each}
-        </div>
-      </div>
-    {:else}
-      <!-- Three states, not two. "Nothing recorded" is a fact about the
-           household's records, and only the box can state it: before the
-           first answer this chart is one nobody has filled, not a range with
-           nothing in it. The note under the chart carries the news when an
-           answer went missing. -->
-      <p class="placeholder">
-        {history.loaded ? 'Nothing recorded for this range yet.' : 'Reading your box…'}
-      </p>
+<div class="history-page" bind:this={page}>
+  {#if savingsOpen}
+    <Savings {site} {savings} {nowMs} {currency} active={visible} onback={closeSavings} />
+  {/if}
+
+  <section class="history" hidden={savingsOpen}>
+    {#if showSavings}
+      <button
+        type="button"
+        class="saved"
+        onclick={openSavings}
+        aria-label={glance.placeholder ? 'Savings, not read yet' : undefined}
+      >
+        <span class="saved-text" class:held={glance.placeholder}>
+          <span class="saved-figure">
+            <span class="figure" class:quiet={!glance.reading.known}>{glance.reading.figure}</span>
+            <span class="unit">{glance.reading.unit}</span>
+          </span>
+          <span class="word">{glance.reading.word}</span>
+          <span class="as-of">{glance.footer || ' '}</span>
+        </span>
+        {@render chevron()}
+      </button>
     {/if}
-  </div>
 
-  <div class="readout">
-    <span class="label when">{stamp ?? 'Latest'}</span>
-    {#each traces as trace (trace.name)}
-      {@const watts = valueAt(trace.name)}
-      {@const parts = formatPower(watts ?? NaN)}
-      <div class="cell" style:--swatch="var({trace.colorVar})">
-        <span class="label">{trace.label}</span>
-        <span class="value num">
-          {#if watts === null}
-            —
-          {:else}
-            {parts.text}<span class="unit">{parts.unit}</span>
-          {/if}
-        </span>
-        <!-- The wire's sign convention is right for the wire and wrong for a
-             person. Never a minus sign; a direction word instead, set in the
-             shared .label grammar like every other small caps word here. -->
-        <span class="label">
-          {#if watts === null}
-            no reading
-          {:else if trace.name === 'load_w'}
-            used
-          {:else if parts.direction === 'idle'}
-            idle
-          {:else if trace.name === 'pv_w'}
-            generated
-          {:else if trace.name === 'battery_w'}
-            {parts.direction === 'in' ? 'charged' : 'supplied'}
-          {:else}
-            {parts.direction === 'in' ? 'drawn' : 'exported'}
-          {/if}
-        </span>
-      </div>
-    {/each}
-  </div>
+    <h2 class="kicker">Today</h2>
 
-  <!-- What the box actually served, and what it could not. Both are answers
-       to questions the chart otherwise leaves the user guessing at. -->
-  <p class="note">
-    {#if history.error}
-      {history.error}
-    {:else if history.loading}
-      Reading your box…
-    {:else if frame && history.resActual}
-      {#if trendWords(frame.stepMs)}
-        {trendWords(frame.stepMs)}
+    <ul class="rows">
+      {#if keepsHistory}
+        {#each rows as row (row.node)}
+          <li>
+            <button
+              type="button"
+              class="row"
+              onclick={() => openNode(row.node)}
+              aria-label={row.known
+                ? `${NODE_TITLE[row.node]}: ${[row.line, row.note].filter(Boolean).join(', ')}`
+                : `${NODE_TITLE[row.node]}, not read yet`}
+            >
+              <span class="mark" style:color={COLOR[row.node]}><NodeSymbol node={row.node} /></span>
+              <span class="body">
+                {@render dayRow(NODE_TITLE[row.node], row.line, row.note, row.known)}
+                <DaySpark spark={row.spark} color={COLOR[row.node]} {elapsed} />
+              </span>
+            </button>
+          </li>
+        {/each}
       {:else}
-        One point every {stepWords(frame.stepMs)}, from your box
-      {/if}{#if missingMs > 0}
-        · {missingWords(missingMs)} not recorded{/if}
+        <!-- A box that keeps no history can still serve prices: the market's
+             day is not the home's record. -->
+        <li class="none">Your box keeps no history.</li>
+      {/if}
+      {#if hasPrices}
+        {@render priceItem()}
+      {/if}
+    </ul>
+
+    <div class="hours" aria-hidden="true">
+      <span>00</span><span>06</span><span>12</span><span>18</span>
+    </div>
+
+    {#if keepsHistory}
+      <p class="foot">{foot ?? ' '}</p>
     {/if}
-  </p>
-</section>
+
+    <details class="longer" bind:open={longerOpen}>
+      <summary>Longer periods {@render chevron()}</summary>
+      {#if longerSeen}
+        <div class="longer-body">
+          <LongerPeriods {site} active={visible && longerOpen && !savingsOpen} />
+        </div>
+      {/if}
+    </details>
+  </section>
+</div>
+
+{#if liveRole}
+  <LivePanel {site} role={liveRole} onclose={() => (liveRole = null)} />
+{/if}
+
+{#if carOpen && EvPanel}
+  <EvPanel {site} onclose={() => (carOpen = false)} />
+{/if}
 
 <style>
+  .history-page {
+    max-width: 640px;
+    margin: 0 auto;
+    scroll-margin-top: 0;
+  }
+
   .history {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4) var(--space-6);
   }
 
-  header {
+  .history[hidden] {
+    display: none;
+  }
+
+  /* The figure, as the iPhone's: big, its unit beside it, and the day it
+     belongs to under it. */
+  .saved {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
-    flex-wrap: wrap;
-  }
-
-  hr {
     width: 100%;
-    height: 1px;
-    border: 0;
-    background: var(--line-soft);
-    margin: var(--space-2) 0 0;
+    margin-bottom: var(--space-5);
+    text-align: left;
   }
 
-  .ranges {
+  .saved-text {
+    flex: 1;
     display: flex;
+    flex-direction: column;
     gap: 2px;
-    padding: 2px;
-    background: var(--surface-sunken);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    min-width: 0;
   }
 
-  .range {
-    /* Height comes from base.css: 44px is the smallest reliably hittable
-       target on a phone held one-handed. */
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-xs);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--fg-muted);
-    transition: color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
+  .saved-figure {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
   }
 
-  .range[aria-pressed='true'] {
-    background: var(--surface-elevated);
+  .figure {
+    font-size: 44px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
     color: var(--fg);
   }
 
-  .plot {
-    /* The x-axis strip under the canvas. Named once, because the placeholder
-       below adds it to the chart's height and the two must agree. */
-    --axis-h: 16px;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    padding: var(--space-3) var(--space-3) var(--space-2);
-  }
-
-  /* Two columns: the scale, then everything measured against it. The x-axis
-     sits in the second column so its ends line up with the plot's ends. */
-  .frame {
-    display: grid;
-    grid-template-columns: 34px 1fr;
-    column-gap: var(--space-2);
-  }
-
-  .scale {
-    position: relative;
-  }
-
-  .ytick {
-    position: absolute;
-    right: 0;
-    transform: translateY(-50%);
-    text-align: right;
-    font-size: 10px;
-    line-height: 1.2;
+  .figure.quiet {
     color: var(--fg-muted);
-    white-space: nowrap;
-  }
-
-  /* The direction word, under its number. The chart never shows a minus
-     sign; this is what carries the sign convention instead. The word itself
-     follows the shared .label grammar from base.css; placement and dimming
-     are all this chart adds. */
-  .ytick em {
-    display: block;
-    font-style: normal;
-    opacity: 0.75;
-  }
-
-  .axis {
-    grid-column: 2;
-    position: relative;
-    height: var(--axis-h);
-    margin-top: var(--space-2);
-  }
-
-  .tick {
-    position: absolute;
-    transform: translateX(-50%);
-    font-size: 10px;
-    color: var(--fg-muted);
-    white-space: nowrap;
-  }
-
-  /* The first and last labels would otherwise hang off the card. */
-  .tick:first-child {
-    transform: none;
-  }
-  .tick:last-child {
-    transform: translateX(-100%);
-  }
-
-  .placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* Exactly what the drawn frame occupies — chart, axis strip and the gap
-       between — so the card holds still when one replaces the other. */
-    height: calc(var(--chart-h) + var(--axis-h) + var(--space-2));
-    color: var(--fg-muted);
-    font-size: 13px;
-    text-align: center;
-  }
-
-  .readout {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-    gap: var(--space-3);
-    align-items: start;
-  }
-
-  .when {
-    grid-column: 1 / -1;
-    color: var(--fg-dim);
-  }
-
-  .cell {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    border-left: 2px solid var(--swatch);
-    padding-left: var(--space-3);
-  }
-
-  .value {
-    font-size: 17px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: -0.01em;
   }
 
   .unit {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--fg-dim);
+  }
+
+  .word {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--fg-dim);
+  }
+
+  .as-of,
+  .foot {
+    font-family: var(--mono);
     font-size: 11px;
+    letter-spacing: 0.06em;
     color: var(--fg-muted);
-    margin-left: 0.3em;
-    letter-spacing: 0;
+  }
+
+  .as-of {
+    margin-top: 2px;
+  }
+
+  /* The shape of what will come, before the box has said it. */
+  .held .figure,
+  .held .unit,
+  .held .word,
+  .redacted {
+    color: transparent;
+    background: var(--surface-elevated);
+    border-radius: 4px;
+  }
+
+  .held .saved-figure,
+  .held .word {
+    align-self: flex-start;
+  }
+
+  .kicker {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    margin-bottom: 2px;
+  }
+
+  .rows {
+    list-style: none;
+    padding: 0;
+  }
+
+  .rows li {
+    position: relative;
+  }
+
+  /* A hairline between rows, from where the words start. */
+  .rows li + li::before {
+    content: '';
+    position: absolute;
+    left: 40px;
+    right: 0;
+    top: 0;
+    height: 1px;
+    background: var(--line);
+  }
+
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    width: 100%;
+    padding: var(--space-3) 0;
+    text-align: left;
+  }
+
+  .mark {
+    flex: none;
+    width: 28px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+
+  .mark.price {
+    color: var(--fg-dim);
+  }
+
+  .body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .line {
+    align-self: flex-start;
+    font-size: 15px;
+    line-height: 1.35;
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
   }
 
   .note {
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
+    font-size: 13px;
     color: var(--fg-muted);
-    min-height: 1.4em;
+  }
+
+  .body :global(.spark) {
+    margin-top: 4px;
+  }
+
+  .none {
+    padding: var(--space-3) 0;
+    font-size: 15px;
+    color: var(--fg-dim);
+  }
+
+  .chevron {
+    flex: none;
+    width: 8px;
+    height: 13px;
+    color: var(--fg-muted);
+  }
+
+  /* The hours under the strips, at the strips' own quarter lines. */
+  .hours {
+    position: relative;
+    height: 16px;
+    margin-left: 40px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+
+  .hours span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+  }
+
+  .hours span:nth-child(1) {
+    left: 0;
+    transform: none;
+  }
+  .hours span:nth-child(2) {
+    left: 25%;
+  }
+  .hours span:nth-child(3) {
+    left: 50%;
+  }
+  .hours span:nth-child(4) {
+    left: 75%;
+  }
+
+  .foot {
+    margin-top: 10px;
+  }
+
+  .longer {
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+
+  .longer summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: var(--space-3) 0;
+    list-style: none;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--fg-dim);
+  }
+
+  .longer summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .longer summary .chevron {
+    transform: rotate(90deg);
+    transition: transform var(--motion-fast) var(--ease);
+  }
+
+  .longer[open] summary .chevron {
+    transform: rotate(-90deg);
+  }
+
+  .longer-body {
+    padding-bottom: var(--space-4);
   }
 </style>

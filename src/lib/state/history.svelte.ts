@@ -20,6 +20,7 @@ import {
   type TileData,
 } from '$lib/protocol/history'
 import { loadTiles, saveTile, haveList, pruneTiles } from '$lib/store/tiles'
+import { withoutFillingSteps } from '$lib/format/day'
 import { domainOf, type Domain } from '$lib/ui/chart'
 import type { SiteStore } from './site.svelte'
 
@@ -42,6 +43,13 @@ export const RANGES: Record<RangeKey, RangeSpec> = {
 }
 
 export const RANGE_KEYS: RangeKey[] = ['24h', '7d', '30d', '1y']
+
+/** A fixed window, for a view that is not choosing a range: Today. */
+export interface HistoryWindow {
+  fromMs: number
+  toMs: number
+  res: Resolution
+}
 
 /** Names from contract/registry.yaml, in the order they are drawn. */
 export const SERIES = ['grid_w', 'pv_w', 'battery_w', 'load_w'] as const
@@ -81,14 +89,22 @@ export class HistoryStore {
 
   cursor = $state<number | null>(null)
 
+  /**
+   * Where the box's last answer reached. A step that ends later had not
+   * closed when it answered, so a hole there is on its way, not missing.
+   */
+  knownToMs = $state(0)
+
   #site: SiteStore
+  #window: ((nowMs: number) => HistoryWindow) | null
   /** Guards against a slow reply for a range the user already moved off. */
   #token = 0
   /** At most one full tile assembly per display frame. */
   #paintFrame: number | null = null
 
-  constructor(site: SiteStore) {
+  constructor(site: SiteStore, window?: (nowMs: number) => HistoryWindow) {
     this.#site = site
+    this.#window = window ?? null
   }
 
   /** Time of the sample under the cursor, or null. */
@@ -131,9 +147,9 @@ export class HistoryStore {
     const spec = RANGES[this.range]
     const siteId = this.#site.siteId
 
-    const toMs = Date.now()
-    const fromMs = toMs - spec.spanMs
-    const plan = planQuery(spec.res, fromMs, toMs, MAX_POINTS)
+    const now = Date.now()
+    const { fromMs, toMs, res } = this.#window?.(now) ?? { fromMs: now - spec.spanMs, toMs: now, res: spec.res }
+    const plan = planQuery(res, fromMs, toMs, MAX_POINTS)
     const names = [...SERIES]
 
     const tiles = new Map<string, TileData>()
@@ -161,7 +177,7 @@ export class HistoryStore {
       const end = await this.#site.history(
         {
           series: names,
-          res: spec.res,
+          res,
           fromMs,
           toMs,
           have: haveList(cached),
@@ -169,7 +185,9 @@ export class HistoryStore {
         },
         (chunk: HistChunk) => {
           if (token !== this.#token) return
-          tiles.set(chunk.tileId, chunk)
+          // The tile still filling sends its open step as energy so far over
+          // the whole step: on its way, never a value, until it closes.
+          tiles.set(chunk.tileId, chunk.partial ? withoutFillingSteps(chunk, Date.now()) : chunk)
           if (siteId) void saveTile(siteId, chunk)
           this.#schedulePaint(token, show)
         }
@@ -179,6 +197,7 @@ export class HistoryStore {
 
       this.resActual = end.resActual
       this.gaps = end.gaps
+      this.knownToMs = toMs
       this.loaded = true
       this.#flushPaint(token, show)
 
@@ -200,8 +219,8 @@ export class HistoryStore {
       // lost. Same rule as never drawing a reading this app does not have.
       this.error =
         tiles.size > 0
-          ? 'Not up to date — your box is out of reach'
-          : 'Nothing through yet — your box is out of reach'
+          ? 'Not up to date. Your box is out of reach.'
+          : 'Nothing through yet. Your box is out of reach.'
       throw err
     } finally {
       if (token === this.#token) {

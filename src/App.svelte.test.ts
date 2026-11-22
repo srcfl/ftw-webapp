@@ -196,7 +196,7 @@ describe('the public demo', () => {
     await screen.findByText(/How your home is run/i, undefined, { timeout: 4_000 })
 
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
-    await screen.findByText(/Last 7 days/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/Longer periods/i, undefined, { timeout: 4_000 })
 
     ;(await screen.findByRole('button', { name: /^home$/i })).click()
     await screen.findByRole('heading', { name: /demo home/i }, { timeout: 4_000 })
@@ -454,7 +454,7 @@ describe('signing out, from the phone', () => {
     const main = document.querySelector('main')!
 
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
-    await screen.findByText(/Last 7 days/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/Longer periods/i, undefined, { timeout: 4_000 })
     main.scrollTop = 355
 
     ;(await screen.findByRole('button', { name: /^now$/i })).click()
@@ -515,7 +515,7 @@ describe('tab transitions', () => {
     expect(dir()).toBe('fwd')
 
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
-    await screen.findByText(/Last 7 days/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/Longer periods/i, undefined, { timeout: 4_000 })
     expect(dir()).toBe('fwd')
 
     ;(await screen.findByRole('button', { name: /^now$/i })).click()
