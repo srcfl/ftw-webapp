@@ -10,6 +10,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import Glyph, { type GlyphName } from './Glyph.svelte'
+  import Switch from './Switch.svelte'
 
   interface Props {
     label?: string
@@ -96,13 +97,7 @@
 {:else if toggle}
   <label class="row ftw-row" class:icon={!!icon} class:off={disabled} data-testid={testid}>
     {@render body()}
-    <input
-      type="checkbox"
-      role="switch"
-      checked={toggle.checked}
-      {disabled}
-      onchange={toggle.onchange}
-    />
+    <Switch checked={toggle.checked} {disabled} onchange={toggle.onchange} />
   </label>
 {:else}
   <div class="row ftw-row" class:icon={!!icon} data-tone={tone} data-testid={testid}>
@@ -221,46 +216,5 @@
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-
-  /* A switch in ink: on is the ink, off is the line. */
-  input[role='switch'] {
-    appearance: none;
-    flex: none;
-    position: relative;
-    width: 50px;
-    height: 30px;
-    margin: 0;
-    border-radius: var(--radius-pill);
-    background: var(--line);
-    cursor: inherit;
-    transition: background var(--motion-fast) var(--ease);
-  }
-
-  input[role='switch']::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--fg-dim);
-    transition:
-      transform var(--motion-base) var(--ease),
-      background var(--motion-fast) var(--ease);
-  }
-
-  input[role='switch']:checked {
-    background: var(--fg);
-  }
-
-  input[role='switch']:checked::after {
-    transform: translateX(20px);
-    background: var(--surface);
-  }
-
-  input[role='switch']:disabled {
-    opacity: 0.45;
   }
 </style>

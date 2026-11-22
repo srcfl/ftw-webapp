@@ -13,6 +13,7 @@
   import { onMount, untrack } from 'svelte'
   import { portal } from './portal'
   import StyleScale from './StyleScale.svelte'
+  import Switch from './Switch.svelte'
   import { PLANNER_FALLBACK_MODE } from '$lib/format/plan-prefs'
   import { RECEIPT_WORDS, isPlan, modeHelp, modeName, type Mark } from '$lib/format/mode-words'
   import type { PlanStore } from '$lib/state/plan.svelte'
@@ -136,9 +137,7 @@
           </div>
           <label class="item switch" class:off={!canSet || plan.prefs === null || !onPlan}>
             <span>Let the battery sell to the grid when it pays</span>
-            <input
-              type="checkbox"
-              role="switch"
+            <Switch
               checked={plan.shownExport}
               disabled={!canSet || plan.prefs === null || !onPlan}
               data-testid="mode-sells"
@@ -361,45 +360,6 @@
   }
 
   .switch.off span {
-    opacity: 0.45;
-  }
-
-  /* On is a state: the live green, where ink under a light knob reads as off. */
-  input[role='switch'] {
-    appearance: none;
-    flex: none;
-    position: relative;
-    width: 50px;
-    height: 30px;
-    margin: 0;
-    border-radius: var(--radius-pill);
-    background: var(--line);
-    cursor: inherit;
-    transition: background var(--motion-fast) var(--ease);
-  }
-
-  input[role='switch']::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--fg);
-    transition: transform var(--motion-base) var(--ease);
-  }
-
-  input[role='switch']:checked {
-    background: var(--live);
-  }
-
-  input[role='switch']:checked::after {
-    transform: translateX(20px);
-    background: var(--surface-raised);
-  }
-
-  input[role='switch']:disabled {
     opacity: 0.45;
   }
 
