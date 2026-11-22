@@ -12,6 +12,7 @@
 import { MISSING_SAMPLE, type HistChunk } from '$lib/protocol/messages'
 import { etagOf, packColumns, unpackColumns, type SeriesFrame } from '$lib/protocol/history'
 import type { RingNode } from '$lib/state/ring'
+import { FID } from './explanation'
 
 export type DayNode = RingNode
 
@@ -26,6 +27,21 @@ export const DAY_SERIES: Readonly<Partial<Record<DayNode, string>>> = {
   home: 'load_w',
   battery: 'battery_w',
   grid: 'grid_w',
+}
+
+/** The lane 0 field that says the home has each node. The car's is there
+ *  exactly when the site has a charger. */
+const NODE_FIELD: Readonly<Record<DayNode, number>> = {
+  solar: FID.PV_W,
+  home: FID.LOAD_W,
+  battery: FID.BATTERY_W,
+  grid: FID.GRID_W,
+  car: FID.EV_W,
+}
+
+/** The nodes this home has, in the order a day is told. */
+export function dayNodes(fields: ReadonlyMap<number, unknown>): DayNode[] {
+  return DAY_ORDER.filter((n) => fields.has(NODE_FIELD[n]))
 }
 
 /** Nodes whose power runs both ways draw from a middle line. */
@@ -227,4 +243,45 @@ export function dayFoot(frame: SeriesFrame | null, nowMs: number, midnightMs: nu
   if (end === null) return null
   const at = Math.min(end, nowMs)
   return `AS OF ${at < midnightMs ? dayAndTime(at) : clock(at)}`
+}
+
+// ---- The car, from the box's energy ledger ----------------------------------
+
+/** The ledger's name for energy into a car. */
+export const CAR_FLOW = 'vehicle_charge'
+
+/** One bucket of the car's energy. */
+export interface CarHour {
+  startMs: number
+  lenMs: number
+  wh: number
+}
+
+/**
+ * The ledger's rows for the car, summed per bucket, oldest first. The box
+ * keeps no car tiles, so `GET /api/energy/history` is where the car's day is.
+ * A row the box marks invalid is not the car's energy.
+ */
+export function carHours(points: unknown): CarHour[] {
+  const byStart = new Map<number, CarHour>()
+  for (const p of Array.isArray(points) ? points : []) {
+    if (!p || typeof p !== 'object') continue
+    const row = p as Record<string, unknown>
+    if (row['flow'] !== CAR_FLOW || row['quality'] === 'invalid') continue
+    const start = row['bucket_start_ms']
+    const len = row['bucket_len_ms']
+    const wh = row['energy_wh']
+    if (typeof start !== 'number' || typeof len !== 'number' || typeof wh !== 'number' || !Number.isFinite(wh)) continue
+    const held = byStart.get(start)
+    byStart.set(start, { startMs: start, lenMs: Math.max(held?.lenMs ?? 0, len), wh: (held?.wh ?? 0) + Math.max(0, wh) })
+  }
+  return [...byStart.values()].sort((a, b) => a.startMs - b.startMs)
+}
+
+/** The car's energy since a moment, in Wh; a bucket cut by it counts its share. */
+export function carWhSince(hours: readonly CarHour[], sinceMs: number): number {
+  return hours.reduce((sum, h) => {
+    const covered = Math.max(0, h.startMs + h.lenMs - Math.max(h.startMs, sinceMs))
+    return sum + h.wh * Math.min(1, covered / Math.max(1, h.lenMs))
+  }, 0)
 }

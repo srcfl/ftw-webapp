@@ -59,8 +59,12 @@ describe('History, as the iPhone tells it', () => {
     expect(lineOf('Usage')?.textContent).toMatch(/^Used \d+(\.\d)?\u00a0kWh$/)
     expect(lineOf('Battery')?.textContent).toMatch(/^Charged .+kWh · discharged .+kWh$/)
     expect(lineOf('Grid')?.textContent).toMatch(/^Bought .+kWh · sold .+kWh$/)
-    // The web reads no car ledger yet: the figure is said to be unknown.
-    expect(lineOf('Car')?.textContent).toBe('Charged —')
+    // The car from the box's energy ledger: the simulated car charges in the
+    // evening, and the test's zone puts the end of yesterday's charge after
+    // midnight, so today has some.
+    await until(() => /^Charged [1-9]/.test(lineOf('Car')?.textContent ?? ''))
+    expect(lineOf('Car')?.textContent).toMatch(/^Charged \d+(\.\d)?\u00a0kWh$/)
+    expect(lineOf('Car')?.closest('.row')?.querySelectorAll('.bar').length).toBeGreaterThan(0)
 
     await until(() => /^Average/.test(lineOf('Electricity price')?.textContent ?? ''))
     expect(lineOf('Electricity price')?.textContent).toMatch(/^Average \d+(\.\d)? öre · lowest \d+(\.\d)? at \d\d:\d\d$/)

@@ -4,11 +4,15 @@
 
 import { describe, it, expect } from 'vitest'
 import { MISSING_SAMPLE, type HistChunk } from '$lib/protocol/messages'
+import { FID } from './explanation'
 import { etagOf, packColumns, unpackColumns, type SeriesFrame } from '$lib/protocol/history'
 import {
+  carHours,
+  carWhSince,
   dayFoot,
   dayLine,
   dayMissing,
+  dayNodes,
   daySamples,
   dayShape,
   kwh,
@@ -147,5 +151,57 @@ describe('the foot under the day', () => {
     expect(dayFoot(frame, at + 60 * 60_000, at + 60 * 60_000)).toBe('AS OF 22 NOV 14:10')
     expect(dayFoot({ ...frame, columns: frame.columns.map((c) => c.map(() => MISSING_SAMPLE)) }, at, midnight)).toBeNull()
     expect(dayFoot(null, at, midnight)).toBeNull()
+  })
+})
+
+describe('the car’s day, from the box’s energy ledger', () => {
+  const HOUR = 3_600_000
+  const row = (start: number, wh: number, extra: Record<string, unknown> = {}) => ({
+    schema_version: 1,
+    asset_id: 'system',
+    flow: 'vehicle_charge',
+    bucket_start_ms: start,
+    bucket_len_ms: HOUR,
+    energy_wh: wh,
+    source: 'meter',
+    quality: 'measured',
+    ...extra,
+  })
+
+  it('sums the car’s rows per hour, oldest first, and nothing else', () => {
+    const hours = carHours([
+      row(2 * HOUR, 3_000),
+      row(HOUR, 7_200),
+      row(HOUR, 300, { asset_id: 'garage' }),
+      row(HOUR, 9_999, { flow: 'grid_import' }),
+      row(3 * HOUR, 5_000, { quality: 'invalid' }),
+      row(4 * HOUR, -50),
+      { flow: 'vehicle_charge', bucket_start_ms: 5 * HOUR },
+      null,
+    ])
+    expect(hours).toEqual([
+      { startMs: HOUR, lenMs: HOUR, wh: 7_500 },
+      { startMs: 2 * HOUR, lenMs: HOUR, wh: 3_000 },
+      { startMs: 4 * HOUR, lenMs: HOUR, wh: 0 },
+    ])
+    expect(carHours(undefined)).toEqual([])
+  })
+
+  it('counts since a moment, a bucket cut by it for its share', () => {
+    const hours = carHours([row(0, 4_000), row(HOUR, 6_000)])
+    expect(carWhSince(hours, 0)).toBe(10_000)
+    expect(carWhSince(hours, HOUR / 2)).toBe(8_000)
+    expect(carWhSince(hours, 2 * HOUR)).toBe(0)
+    // The row's words, as the iPhone says them.
+    expect(dayLine('car', { inWh: carWhSince(hours, 0) + 7_000, outWh: 0, missingMs: 0 })).toBe('Charged 17 kWh')
+  })
+})
+
+describe('which rows a home has', () => {
+  it('has a car row only when the box reports a charger', () => {
+    const without = new Map([FID.PV_W, FID.BATTERY_W, FID.GRID_W, FID.LOAD_W].map((f) => [f, 0]))
+    expect(dayNodes(without)).toEqual(['solar', 'home', 'battery', 'grid'])
+    expect(dayNodes(new Map([...without, [FID.EV_W, 0]]))).toEqual(['solar', 'home', 'battery', 'grid', 'car'])
+    expect(dayNodes(new Map([[FID.GRID_W, 0], [FID.LOAD_W, 0]]))).toEqual(['home', 'grid'])
   })
 })

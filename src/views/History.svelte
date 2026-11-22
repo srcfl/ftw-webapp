@@ -22,15 +22,17 @@
   import Savings from './Savings.svelte'
   import { HistoryStore } from '$lib/state/history.svelte'
   import { SavingsStore } from '$lib/state/savings.svelte'
+  import { CarEnergyStore } from '$lib/state/car-energy.svelte'
   import { askWhenLive } from '$lib/state/ask.svelte'
   import { NODE_TITLE } from '$lib/state/ring'
   import { savingsGlance } from '$lib/format/savings-glance'
   import {
-    DAY_ORDER,
+    carWhSince,
     clock,
     dayFoot,
     dayLine,
     dayMissing,
+    dayNodes,
     daySamples,
     dayShape,
     midnightOf,
@@ -40,8 +42,7 @@
     type DayNode,
   } from '$lib/format/day'
   import { priceDay, priceDayShape } from '$lib/format/price-day'
-  import { emptySpark, lineSpark, priceSpark, type Spark } from '$lib/ui/spark'
-  import { FID } from '$lib/format/explanation'
+  import { barSpark, emptySpark, lineSpark, priceSpark, type Spark } from '$lib/ui/spark'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
   import type { Prices } from '$lib/protocol/messages'
   import { activeCurrency } from '$vendor/ftw/price-units.js'
@@ -153,14 +154,6 @@
     () => today.load()
   )
 
-  const FIELD: Record<DayNode, number> = {
-    solar: FID.PV_W,
-    home: FID.LOAD_W,
-    battery: FID.BATTERY_W,
-    grid: FID.GRID_W,
-    car: FID.EV_W,
-  }
-
   const COLOR: Record<DayNode, string> = {
     solar: 'var(--energy-generation)',
     home: 'var(--fg)',
@@ -171,8 +164,21 @@
 
   // Which nodes the home has, as one string: the stream lands every second,
   // and a name that did not change stops here rather than redrawing the rows.
-  const nodeKey = $derived(DAY_ORDER.filter((n) => site.session.fields.has(FIELD[n])).join(' '))
+  const nodeKey = $derived(dayNodes(site.session.fields).join(' '))
   const nodes = $derived((nodeKey ? nodeKey.split(' ') : []) as DayNode[])
+
+  // The car, from the box's energy ledger: the tiles carry none. Asked only
+  // for a home with a car, and again when the hour turns, as the iPhone asks.
+  const car = new CarEnergyStore(untrack(() => site))
+  const hasCar = $derived(nodes.includes('car'))
+  askWhenLive(
+    untrack(() => site),
+    () =>
+      visible && !savingsOpen && hasCar && hasPassthrough
+        ? `car ${midnight} ${Math.floor(nowMs / 3_600_000)}`
+        : null,
+    () => car.load(midnight)
+  )
 
   interface Row {
     node: DayNode
@@ -186,12 +192,19 @@
   const pending = $derived(today.loading || (!today.loaded && today.error === null))
 
   function rowOf(node: DayNode): Row {
-    if (node === 'car') {
-      // The box keeps no car tiles, and this app does not read the box's
-      // energy ledger yet: the row says the figure is not known.
-      return { node, line: 'Charged —', note: null, known: true, spark: emptySpark(false) }
-    }
     const length = nextMidnight(midnight) - midnight
+    if (node === 'car') {
+      if (!car.loaded) {
+        return car.problem
+          ? { node, line: car.problem, note: null, known: true, spark: emptySpark(false) }
+          : { node, line: dayShape(node), note: null, known: false, spark: emptySpark(false) }
+      }
+      const hours = car.hours
+        .filter((h) => h.startMs + h.lenMs > midnight)
+        .map((h) => ({ at: (h.startMs - midnight) / length, width: h.lenMs / length, wh: h.wh }))
+      const wh = carWhSince(car.hours, midnight)
+      return { node, line: dayLine(node, { inWh: wh, outWh: 0, missingMs: 0 }), note: null, known: true, spark: barSpark(hours) }
+    }
     const samples = daySamples(today.frame, node, midnight, pending, today.knownToMs)
     const e = told(samples, midnight, today.loaded && !pending)
     if (!e) {
