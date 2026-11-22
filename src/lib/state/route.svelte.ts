@@ -12,9 +12,9 @@
 export type Route = 'now' | 'plan' | 'history' | 'home'
 
 /** A page pushed over a tab, as the iPhone pushes one onto a tab's stack:
- *  the electricity price, opened from Now, Plan or History, and the car,
- *  opened from Now. */
-export type Page = 'price' | 'car'
+ *  the electricity price, opened from Now, Plan or History; the car, opened
+ *  from Now; or a node's own page, opened from Now's ring or a History row. */
+export type Page = 'price' | 'car' | `node/${'solar' | 'home' | 'battery' | 'grid'}`
 
 const PAGES: Page[] = ['price', 'car']
 
@@ -48,6 +48,8 @@ function fromHash(hash: string): Route {
 
 /** The page an address opens over its tab, or null. */
 export function pageOf(hash: string): Page | null {
+  const node = /^#\/node\/(solar|home|battery|grid)(?:[?/]|$)/.exec(hash)?.[1]
+  if (node) return `node/${node}` as Page
   const name = hash.replace(/^#\/?/, '').split(/[?/]/)[0]
   return PAGES.find((p) => p === name) ?? null
 }

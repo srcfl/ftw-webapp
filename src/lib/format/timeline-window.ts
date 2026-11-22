@@ -1,7 +1,7 @@
 /* A window of time a chart draws, independent of the data that arrives in it.
  *
- * The iPhone's `TimelineWindow` and `TimelineLabel.window`, the parts the
- * price view moves with a finger. Today runs midnight to midnight on the
+ * The iPhone's `TimelineWindow` and `TimelineLabel.window`: the window the
+ * price view moves with a finger, and a node's timeline pans and zooms. Today runs midnight to midnight on the
  * household's clock and rolls at midnight. A window moved by a finger
  * follows now while now is in it, and holds still once now has left it, so
  * yesterday stays yesterday. A finger keeps its time through a move.
@@ -83,12 +83,22 @@ export function timeAt(w: TimelineWindow, fraction: number): number {
  * never a sum of steps, and never past the reach a finger has.
  */
 export function moved(w: TimelineWindow, anchor: number, destination: number, nowMs: number): TimelineWindow {
-  if (!Number.isFinite(anchor) || !Number.isFinite(destination)) return w
-  const span = clampSpan(w.toMs - w.fromMs)
-  const wanted = w.fromMs + anchor * (w.toMs - w.fromMs) - destination * span
+  return transformed(w, anchor, destination, 1, nowMs)
+}
+
+/**
+ * The same, with two fingers or a wheel: moved and zoomed around the
+ * fingers' centroid, `magnification` times closer, from 5 minutes to the
+ * whole reach. The time under the centroid stays under it.
+ */
+export function transformed(w: TimelineWindow, anchor: number, destination: number, magnification: number, nowMs: number): TimelineWindow {
+  if (!Number.isFinite(anchor) || !Number.isFinite(destination) || !Number.isFinite(magnification) || magnification <= 0) return w
+  const old = w.toMs - w.fromMs
+  const span = clampSpan(old / magnification)
+  const wanted = w.fromMs + anchor * old - destination * span
   const start = Math.min(Math.max(wanted, nowMs - HISTORY_MS), nowMs + AHEAD_MS - span)
   // A move that leaves the window where it was keeps it today's.
-  const isToday = w.isToday && Math.abs(start - w.fromMs) < 1
+  const isToday = w.isToday && Math.abs(start - w.fromMs) < 1 && Math.abs(span - old) < 1
   const f = (nowMs - start) / span
   return { fromMs: start, toMs: start + span, isToday, nowFraction: isToday || f < 0 || f > 1 ? null : f }
 }

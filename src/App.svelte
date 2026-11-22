@@ -6,7 +6,7 @@
   without hardware; in production the carrier comes from enrollment.
 -->
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte'
+  import { onMount, tick, untrack, type ComponentProps } from 'svelte'
   import HomeBar from '$lib/ui/HomeBar.svelte'
   import InstallHint from '$lib/ui/InstallHint.svelte'
   import SourceNotice from '$lib/ui/SourceNotice.svelte'
@@ -15,6 +15,7 @@
   import Pair from '$views/Pair.svelte'
   import { SiteStore } from '$lib/state/site.svelte'
   import { Router, routeIndex, type Route } from '$lib/state/route.svelte'
+  import { NODE_TITLE } from '$lib/state/ring'
   import { checkForAppUpdate } from '$lib/pwa/service-worker.svelte'
 
   // Replaced wholesale when someone signs out. `$state.raw` rather than
@@ -165,6 +166,7 @@
   type DemoBoxViewComponent = (typeof import('$views/DemoBox.svelte'))['default']
   type PriceViewComponent = (typeof import('$views/Price.svelte'))['default']
   type CarViewComponent = (typeof import('$views/Car.svelte'))['default']
+  type NodeViewComponent = (typeof import('$views/NodeView.svelte'))['default']
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
@@ -173,6 +175,7 @@
   let CarView = $state<CarViewComponent | null>(null)
   /** The car page's title, its car's name, for the bar. */
   let carTitle = $state('Car')
+  let NodeView = $state<NodeViewComponent | null>(null)
   let viewLoadError = $state({ history: false, box: false })
   let historyLoad: Promise<void> | null = null
   let boxLoad: Promise<void> | null = null
@@ -280,6 +283,7 @@
   const barTitle = $derived.by(() => {
     if (router.page === 'price') return 'Electricity price'
     if (router.page === 'car') return carTitle
+    if (nodePage) return NODE_TITLE[nodePage]
     switch (displayedRoute ?? router.current) {
       case 'plan': return 'Plan ahead'
       case 'history': return 'History'
@@ -325,9 +329,10 @@
 
   // ---- A page pushed over a tab --------------------------------------------------
 
-  // The price, opened from Now, Plan or History, and the car, opened from
-  // Now. A page covers its tab, which keeps its place: the page opens at its
-  // top, and back returns to where the tab was. Loaded when first asked for.
+  // The price, opened from Now, Plan or History; the car, opened from Now; or
+  // a node's own page. A page covers its tab, which keeps its place: the page
+  // opens at its top, and back returns to where the tab was. Loaded when first
+  // asked for.
   let tabScroll = 0
   let pageShown = false
   $effect.pre(() => {
@@ -336,6 +341,7 @@
       if (page && !pageShown && scrollPane) tabScroll = scrollPane.scrollTop
       if (page === 'price' && !PriceView) void import('$views/Price.svelte').then((m) => (PriceView = m.default))
       if (page === 'car' && !CarView) void import('$views/Car.svelte').then((m) => (CarView = m.default))
+      if (page?.startsWith('node/') && !NodeView) void import('$views/NodeView.svelte').then((m) => (NodeView = m.default))
     })
   })
   $effect(() => {
@@ -347,10 +353,17 @@
       pageShown = page !== null
     })
   })
+  /** A node's own page, opened from Now's ring or a History row. */
+  const nodePage = $derived(router.page?.startsWith('node/') ? (router.page.slice(5) as ComponentProps<NodeViewComponent>['node']) : null)
   /** Opened from History, the price opens on today. */
   const pageToday = $derived(router.page === 'price' && /^#\/price\?(?:.*&)?today(?:&|=|$)/.test(location.hash))
-  /** The page asked for has its code, so it covers its tab. */
-  const pageReady = $derived((router.page === 'price' && PriceView !== null) || (router.page === 'car' && CarView !== null))
+  /** The page asked for has its code, so it covers its tab; the tab stays on
+   *  screen until then. */
+  const pageReady = $derived(
+    (router.page === 'price' && PriceView !== null) ||
+      (router.page === 'car' && CarView !== null) ||
+      (nodePage !== null && NodeView !== null),
+  )
 
   /** Development starts on the simulator unless `?pairing` asks to review setup. */
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search) : null
@@ -802,6 +815,14 @@
       {#if router.page === 'car' && CarView}
         <div class="view page" data-dir="fwd">
           <CarView {site} bind:title={carTitle} />
+        </div>
+      {/if}
+
+      {#if nodePage && NodeView}
+        <div class="view page" data-dir="fwd">
+          {#key nodePage}
+            <NodeView {site} node={nodePage} />
+          {/key}
         </div>
       {/if}
     {/if}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AHEAD_MS, HISTORY_MS, dayWindow, drawnWindow, following, moved, timeAt, todayWindow, windowLabel } from './timeline-window'
+import { AHEAD_MS, HISTORY_MS, MAX_SPAN_MS, MIN_SPAN_MS, dayWindow, drawnWindow, following, moved, timeAt, todayWindow, transformed, windowLabel } from './timeline-window'
 import { ZoneClock } from './zone-clock'
 
 /* The iPhone's TimelineTests and PriceDayTests for the window the price view
@@ -72,5 +72,56 @@ describe('the window', () => {
     expect(windowLabel(dayWindow(local(21, 9), now, clock), now, clock)).toBe('Tomorrow')
     expect(windowLabel(dayWindow(local(18, 9), now, clock), now, clock)).toBe('Wed 18 Nov 00:00–24:00')
     expect(windowLabel(drawnWindow(local(19, 18), local(20, 6), now), now, clock)).toBe('Yesterday 18:00 – Today 06:00')
+  })
+})
+
+/* The node timeline's two fingers and wheel, from the iPhone's TimelineTests. */
+describe('the zoom', () => {
+  const now = local(20, 15)
+
+  it('keeps its centroid time while a pinch moves', () => {
+    const w = drawnWindow(now - 0.85 * HOUR, now + 0.15 * HOUR, now)
+    const next = transformed(w, 0.3, 0.6, 2, now)
+    expect(next.toMs - next.fromMs).toBe(HOUR / 2)
+    expect(timeAt(next, 0.6)).toBeCloseTo(timeAt(w, 0.3), 6)
+  })
+
+  it('bounds the past it reaches and the zoom', () => {
+    const w = drawnWindow(now - 0.85 * HOUR, now + 0.15 * HOUR, now)
+    const oldest = transformed(w, 0, 1_000, 0.0001, now)
+    expect(oldest.fromMs).toBe(now - HISTORY_MS)
+    expect(oldest.toMs - oldest.fromMs).toBe(MAX_SPAN_MS)
+    const closest = transformed(w, 0.5, 0.5, 1_000, now)
+    expect(closest.toMs - closest.fromMs).toBe(MIN_SPAN_MS)
+    expect(transformed(w, 0.5, 0.5, Number.NaN, now)).toBe(w)
+    expect(transformed(w, 0.5, 0.5, 0, now)).toBe(w)
+  })
+
+  it('keeps elapsed time and the finger across both clock changes', () => {
+    // 04:00 in Stockholm the mornings its clock turns forward and back.
+    for (const turn of [Date.UTC(2026, 2, 29, 2), Date.UTC(2026, 9, 25, 3)]) {
+      const w = drawnWindow(turn - 5.1 * HOUR, turn + 0.9 * HOUR, turn)
+      const zoomed = transformed(w, 0.4, 0.6, 2, turn)
+      expect(timeAt(zoomed, 0.6)).toBeCloseTo(timeAt(w, 0.4), 6)
+      expect(zoomed.toMs - zoomed.fromMs).toBe(3 * HOUR)
+    }
+  })
+
+  /* Pinched in on now, the window follows now, so it is live. A gesture that
+   * moves nothing keeps today, and the long day's end is in reach from its
+   * first hour. */
+  it('follows now once pinched in on it, and stays today while nothing moves', () => {
+    const today = todayWindow(now, clock)
+    const f = (now - today.fromMs) / (today.toMs - today.fromMs)
+    const live = transformed(today, f, f, 24, now)
+    expect(live.isToday).toBe(false)
+    expect(Math.abs(live.toMs - live.fromMs - HOUR)).toBeLessThan(1)
+    expect(live.nowFraction).not.toBeNull()
+    expect(following(live, now + 60_000, clock).fromMs).toBeCloseTo(live.fromMs + 60_000, 3)
+    expect(transformed(today, 0.3, 0.3, 1, now).isToday).toBe(true)
+    const firstHour = Date.UTC(2026, 9, 24, 22, 30)
+    const long = todayWindow(firstHour, clock)
+    expect(long.toMs - long.fromMs).toBe(25 * HOUR)
+    expect(transformed(long, 0.5, 0.5, 1, firstHour)).toEqual(long)
   })
 })

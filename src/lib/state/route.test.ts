@@ -115,4 +115,46 @@ describe('pageOf', () => {
     expect(pageOf('#/plan')).toBeNull()
     expect(pageOf('')).toBeNull()
   })
+
+  it('reads a node’s page, the four nodes and nothing else', () => {
+    expect(pageOf('#/node/battery')).toBe('node/battery')
+    expect(pageOf('#/node/home')).toBe('node/home')
+    // The car has a page of its own.
+    expect(pageOf('#/node/car')).toBeNull()
+    expect(pageOf('#/node/batteryx')).toBeNull()
+  })
+})
+
+describe('a node’s page', () => {
+  afterEach(() => {
+    location.hash = ''
+  })
+
+  it('opens over the tab it came from, and back returns there', () => {
+    location.hash = '#/history'
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/node/grid'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBe('node/grid')
+      expect(router.current).toBe('history')
+      location.hash = '#/history'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('history')
+    } finally {
+      stop()
+    }
+  })
+
+  it('opens a link to a node over Now, and back stays in the app', () => {
+    location.hash = '#/node/solar'
+    const router = new Router()
+    expect(router.page).toBe('node/solar')
+    expect(router.current).toBe('now')
+    router.back()
+    expect(router.page).toBeNull()
+    expect(location.hash).toBe('')
+  })
 })
