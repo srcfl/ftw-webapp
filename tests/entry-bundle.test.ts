@@ -136,14 +136,13 @@ describe('what a cold start downloads before it can paint', () => {
     expect(chunkWith(ENCODER)).toContain(ENCODER)
   })
 
-  it('does not carry the Overview cards under Now', () => {
-    // Price, plan, today and the fuse are the rest of a glance, and they
-    // wait until the house has painted. A plain import from Now would put
-    // the price chart on every cold start.
-    expect(launchPath, 'Overview cards entered the static launch closure').not.toContain(
-      'What FTW does next',
-    )
-    expect(chunkWith('What FTW does next')).toContain('What FTW does next')
+  it('does not carry the plan strip under Now', () => {
+    // The plan and its prices are the rest of a glance, and they wait until
+    // the house has painted. A plain import from Now would put the strip and
+    // its rules on every cold start.
+    const marker = 'discharges and sells'
+    expect(launchPath, 'the plan strip entered the static launch closure').not.toContain(marker)
+    expect(chunkWith(marker)).toContain(marker)
   })
 
   it('does not carry the QR decoder', () => {

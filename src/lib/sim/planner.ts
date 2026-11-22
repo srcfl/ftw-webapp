@@ -160,6 +160,9 @@ export function buildPlan(input: PlanInput): Plan {
       // above are taken on spot, but spot is not what a slot costs.
       priceMinor: importTotalMinor(price),
       reason,
+      // Where the plan leaves the battery by the slot's end, as the box's
+      // plan says it since srcfl/ftw added the field.
+      socPermille: Math.round(soc),
     })
   }
 

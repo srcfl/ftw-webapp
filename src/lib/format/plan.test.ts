@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   planHeadline,
-  planBrief,
   slotAction,
   soldW,
   reasonText,
@@ -143,50 +142,6 @@ describe('planHeadline', () => {
   })
 })
 
-describe('planBrief', () => {
-  // The Overview card on the box: a command, a clock, a reason — never a
-  // present-tense claim that fights the live reading above it.
-  it('says the act as a command, until the run ends', () => {
-    const p = plan([
-      slot(0, 3000, 'solar_surplus'),
-      slot(1, 3000, 'solar_surplus'),
-      slot(2, 0, 'idle'),
-    ])
-    const b = planBrief(p, T0 + 60_000, { mode: 'planner_passive_arbitrage' })
-    expect(b.action).toBe('Charge battery at 3.0 kW')
-    expect(b.action).not.toMatch(/is charging/)
-    expect(b.time).toMatch(/Now, until/)
-    expect(b.reason).toBe('Spare solar')
-    expect(b.state).toEqual({ label: 'Plan active', tone: 'active' })
-  })
-
-  it('names a future act when the battery is resting now', () => {
-    const p = plan([slot(0, 0, 'reserve_held'), slot(1, -2000, 'expensive_import')])
-    const b = planBrief(p, T0, { mode: 'planner_arbitrage' })
-    expect(b.action).toBe('Use battery at 2.0 kW')
-    expect(b.time).toMatch(/^At /)
-    expect(b.reason).toBe('Power is expensive')
-  })
-
-  it('admits fallback without claiming a live charge', () => {
-    const b = planBrief(plan([slot(0, 3000)], { stale: true }), T0, {
-      mode: 'planner_passive_arbitrage',
-    })
-    expect(b.state.tone).toBe('warn')
-    expect(b.state.label).toBe('Fallback active')
-    expect(b.action).not.toMatch(/is charging/)
-    expect(b.constraint).toMatch(/safe live balancing/)
-  })
-
-  it('says when safety has paused dispatch', () => {
-    const b = planBrief(plan([slot(0, 3000)]), T0, {
-      mode: 'planner_passive_arbitrage',
-      dispatchBlockedBy: ['meter.p1'],
-    })
-    expect(b.constraint).toMatch(/meter stopped reporting/)
-  })
-})
-
 describe('mode wording comes from the box', () => {
   // The failure this replaces: the app renamed FTW's modes — "Passive
   // arbitrage" became "Cheapest power" — so the same setting had two names,
@@ -288,18 +243,5 @@ describe('the plan beside what happens now', () => {
     const on = planHeadline(plan([slot(0, 2595)]), T0, { ...offPlan, status: 'as_planned' })
     expect(on.text).toMatch(/^The battery is charging/)
     expect(planHeadline(plan([slot(0, 2595)]), T0, null).text).toBe(on.text)
-  })
-
-  it('gives the box card the same lines', () => {
-    const b = planBrief(plan([slot(0, 2595)]), T0, { mode: 'planner_arbitrage', planNow: offPlan })
-    expect(b.state).toEqual({ label: 'Not as planned', tone: 'idle' })
-    expect(b.action).toBe('Now: discharging 1.2 kW')
-    expect(b.time).toBe('The plan said: charge 2.6 kW')
-    expect(b.reason).toBe('The sun gives 1.4 kW; the forecast said 3.8 kW. The battery covers the home, so you buy less')
-  })
-
-  it('does not hide a stale plan behind the comparison', () => {
-    const b = planBrief(plan([slot(0, 2595)], { stale: true }), T0, { mode: 'planner_arbitrage', planNow: offPlan })
-    expect(b.state.label).toBe('Fallback active')
   })
 })
