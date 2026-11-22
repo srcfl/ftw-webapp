@@ -68,6 +68,9 @@ describe('History, as the iPhone tells it', () => {
 
     await until(() => /^Average/.test(lineOf('Electricity price')?.textContent ?? ''))
     expect(lineOf('Electricity price')?.textContent).toMatch(/^Average \d+(\.\d)? öre · lowest \d+(\.\d)? at \d\d:\d\d$/)
+    // The row opens the price on today, as the row draws it.
+    lineOf('Electricity price')!.closest<HTMLButtonElement>('button')!.click()
+    expect(location.hash).toBe('#/price?today')
 
     // One axis for every strip, and a dated foot, never "now".
     expect([...document.querySelectorAll('.hours span')].map((e) => e.textContent)).toEqual(['00', '06', '12', '18'])

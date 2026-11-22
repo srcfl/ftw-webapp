@@ -163,10 +163,12 @@
   type HistoryViewComponent = (typeof import('$views/History.svelte'))['default']
   type BoxViewComponent = (typeof import('$views/Box.svelte'))['default']
   type DemoBoxViewComponent = (typeof import('$views/DemoBox.svelte'))['default']
+  type PriceViewComponent = (typeof import('$views/Price.svelte'))['default']
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
   let DemoBoxView = $state<DemoBoxViewComponent | null>(null)
+  let PriceView = $state<PriceViewComponent | null>(null)
   let viewLoadError = $state({ history: false, box: false })
   let historyLoad: Promise<void> | null = null
   let boxLoad: Promise<void> | null = null
@@ -262,8 +264,9 @@
     if ('vibrate' in navigator) navigator.vibrate?.(5)
     // Save before changing the hash. WebKit may reset the scroller as it
     // updates history, which is too late for the async panel swap to read it.
+    // Under a page, the tab's own place is the one kept when the page opened.
     if (displayedRoute && scrollPane) {
-      scrollByRoute[displayedRoute] = scrollPane.scrollTop
+      scrollByRoute[displayedRoute] = router.page ? tabScroll : scrollPane.scrollTop
       routeSavedFrom = displayedRoute
     }
     router.go(route)
@@ -271,6 +274,7 @@
 
   /** The bar's title: the home's name on Now, the tab's name elsewhere. */
   const barTitle = $derived.by(() => {
+    if (router.page === 'price') return 'Electricity price'
     switch (displayedRoute ?? router.current) {
       case 'plan': return 'Plan ahead'
       case 'history': return 'History'
@@ -313,6 +317,32 @@
   let scrollPane: HTMLElement
   let pullSurface: HTMLElement
   let pullIndicator: HTMLElement
+
+  // ---- A page pushed over a tab --------------------------------------------------
+
+  // The price, opened from Now, Plan or History. It covers its tab, which
+  // keeps its place: the page opens at its top, and back returns to where the
+  // tab was. Loaded when first asked for.
+  let tabScroll = 0
+  let pageShown = false
+  $effect.pre(() => {
+    const page = router.page
+    untrack(() => {
+      if (page && !pageShown && scrollPane) tabScroll = scrollPane.scrollTop
+      if (page === 'price' && !PriceView) void import('$views/Price.svelte').then((m) => (PriceView = m.default))
+    })
+  })
+  $effect(() => {
+    const page = router.page
+    untrack(() => {
+      if (page === null && !pageShown) return
+      viewDir = page ? 'fwd' : 'back'
+      if (scrollPane) scrollPane.scrollTop = page ? 0 : tabScroll
+      pageShown = page !== null
+    })
+  })
+  /** Opened from History, the price opens on today. */
+  const pageToday = $derived(router.page === 'price' && /^#\/price\?(?:.*&)?today(?:&|=|$)/.test(location.hash))
 
   /** Development starts on the simulator unless `?pairing` asks to review setup. */
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search) : null
@@ -668,6 +698,7 @@
       {connectHelp}
       retry={() => void refreshCurrent()}
       wayBack={demoActive ? null : () => (recovering = true)}
+      back={router.page ? () => router.back() : null}
     />
   {/if}
 
@@ -678,7 +709,7 @@
       </svg>
     </div>
 
-    <div class="pull-surface" bind:this={pullSurface}>
+    <div class="pull-surface" class:paged={router.page === 'price' && PriceView !== null} bind:this={pullSurface}>
     {#if (resolvingSite || restoringHome) && !pairingFragment}
       <!-- A local read, so this is a frame or two. Deliberately quiet: it is
            not a spinner for a network call, it is the app checking what it
@@ -711,7 +742,7 @@
       <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'now'}>
         <Now
           {site}
-          active={displayedRoute === 'now'}
+          active={displayedRoute === 'now' && !router.page}
           {connectHelp}
           wayBack={() => (recovering = true)}
           retry={() => void refreshCurrent()}
@@ -729,7 +760,7 @@
              not sit on the path to the first frame of the app. -->
         <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'history'}>
           {#if HistoryView}
-            <HistoryView {site} active={displayedRoute === 'history'} />
+            <HistoryView {site} active={displayedRoute === 'history' && !router.page} />
           {:else if viewLoadError.history}
             <p class="load-note">
               This screen didn't load — it will try again next time you open the app.
@@ -751,6 +782,12 @@
               This screen didn't load — it will try again next time you open the app.
             </p>
           {/if}
+        </div>
+      {/if}
+
+      {#if router.page === 'price' && PriceView}
+        <div class="view page" data-dir="fwd">
+          <PriceView {site} today={pageToday} />
         </div>
       {/if}
     {/if}
@@ -842,6 +879,11 @@
      is invisible to assistive technology — while keeping its element
      instances, its scroll position and whatever it had already loaded. */
   .view[hidden] {
+    display: none;
+  }
+
+  /* A page covers its tab, which stays mounted underneath. */
+  .paged > .view:not(.page) {
     display: none;
   }
 

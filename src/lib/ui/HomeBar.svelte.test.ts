@@ -50,6 +50,20 @@ describe('the bar', () => {
     site.destroy()
   })
 
+  /* A page pushed over a tab, the price, has the way back beside its title,
+   * as the iPhone's navigation bar. A tab has none. */
+  it('draws the way back on a page, and only there', () => {
+    const site = new SiteStore('test')
+    const back = vi.fn()
+    const { unmount } = render(HomeBar, { props: { site, title: 'Electricity price', back } })
+    screen.getByRole('button', { name: 'Back' }).click()
+    expect(back).toHaveBeenCalledOnce()
+    unmount()
+    render(HomeBar, { props: { site, title: 'Home' } })
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+    site.destroy()
+  })
+
   it('says CONNECTING… and a hollow ring before anything is on screen', () => {
     const site = new SiteStore('test')
     render(HomeBar, { props: { site, title: 'Home' } })

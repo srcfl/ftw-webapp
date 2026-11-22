@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { routeIndex, Router } from './route.svelte'
+import { pageOf, routeIndex, Router } from './route.svelte'
 
 /* The shell reads slide direction from this ordering, so the numbers have to
  * match the order the tab bar draws them in — now on the left, home on the
@@ -39,5 +39,51 @@ describe('Router', () => {
     const router = new Router()
     router.go('home')
     expect(location.hash).toBe('#/settings')
+  })
+  /* The price is pushed over the tab it was opened from, as on the iPhone:
+   * the tab underneath stays lit, and back returns to it. */
+  it('opens the price over the tab it came from, and back returns there', () => {
+    location.hash = '#/history'
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/price?today'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBe('price')
+      expect(router.current).toBe('history')
+      location.hash = '#/history'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('history')
+    } finally {
+      stop()
+    }
+  })
+
+  it('opens a link to the price over Now, and back stays in the app', () => {
+    location.hash = '#/price'
+    const router = new Router()
+    expect(router.page).toBe('price')
+    expect(router.current).toBe('now')
+    router.back()
+    expect(router.page).toBeNull()
+    expect(location.hash).toBe('')
+  })
+
+  it('closes the page when a tab is chosen', () => {
+    location.hash = '#/price'
+    const router = new Router()
+    router.go('plan')
+    expect(router.page).toBeNull()
+    expect(router.current).toBe('plan')
+  })
+})
+
+describe('pageOf', () => {
+  it('reads the page from the address', () => {
+    expect(pageOf('#/price')).toBe('price')
+    expect(pageOf('#/price?today')).toBe('price')
+    expect(pageOf('#/plan')).toBeNull()
+    expect(pageOf('')).toBeNull()
   })
 })
