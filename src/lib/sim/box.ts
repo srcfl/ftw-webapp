@@ -112,6 +112,12 @@ export interface SimFaults {
    * here.
    */
   planStale: boolean
+  /**
+   * Fields laid over the battery's row in control_feedback, to see a verdict
+   * the simulated house never reaches by itself:
+   * `ftwSim.fault({ batteryControl: { status: 'limited', reason: 'learned_limit', ... } })`.
+   */
+  batteryControl: Record<string, unknown> | null
 }
 
 export const NO_FAULTS: SimFaults = {
@@ -123,6 +129,7 @@ export const NO_FAULTS: SimFaults = {
   frameLossRate: 0,
   histOutage: null,
   planStale: false,
+  batteryControl: null,
 }
 
 
@@ -432,6 +439,7 @@ export class SimBox {
       house: this.house,
       now: this.#now,
       ceilingW: this.#ceilingW,
+      batteryControl: () => this.faults.batteryControl,
       ...(opts.requireApiStepUp === undefined
         ? {}
         : { requireStepUp: opts.requireApiStepUp }),

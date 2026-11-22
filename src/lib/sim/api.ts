@@ -260,6 +260,8 @@ export interface SimApiOptions {
   house: HouseConfig
   now: () => number
   ceilingW: number
+  /** Fields the console lays over the battery's control row; see SimFaults. */
+  batteryControl?: () => Record<string, unknown> | null
   /** False only in the public demo, whose changes never leave memory. */
   requireStepUp?: boolean
   /** This session's own device id, so its row can be marked. */
@@ -726,7 +728,7 @@ export class SimApi {
       energy: { today },
       drivers,
       control_feedback: [
-        ...(this.#opts.house.batteryCapacityWh > 0 ? [controlFeedback('lynx', 'battery', r.batteryW, now)] : []),
+        ...(this.#opts.house.batteryCapacityWh > 0 ? [{ ...controlFeedback('lynx', 'battery', r.batteryW, now), ...this.#opts.batteryControl?.() }] : []),
         controlFeedback('easee', 'ev', r.evW, now),
       ],
     })
