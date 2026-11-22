@@ -1,7 +1,7 @@
 <!--
   Settings, the fourth tab: the iPhone's list, in its order. The home's name
-  over the box's version, access, notifications, this phone, the look, and
-  what FTW is. Each row opens a page; the page's address is under
+  over the box's version, access, notifications, this phone, the price
+  shown, the look, and what FTW is. Each row opens a page; the page's address is under
   #/settings, so the browser's back works and a notice can open one.
 
   This screen used to be "Your FTW Box", one long page that was not to become
@@ -30,6 +30,7 @@
   import Row from '$lib/ui/Row.svelte'
   import PageBar from '$lib/ui/PageBar.svelte'
   import AppearanceRow from '$lib/ui/AppearanceRow.svelte'
+  import PriceShownGroup from '$lib/ui/PriceShownGroup.svelte'
   import About, { PRIVACY_URL } from '$views/About.svelte'
   import Access from '$views/Access.svelte'
   import BoxVersionPage from '$views/BoxVersion.svelte'
@@ -165,6 +166,8 @@
       <Row icon="key" label="If you lose this phone" href={settingsHash('recovery')} />
       <Row label="Remove this phone" tone="alarm" href={settingsHash('remove')} />
     </Group>
+
+    <PriceShownGroup />
 
     <Group>
       <AppearanceRow />

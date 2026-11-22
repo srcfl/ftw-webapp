@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { nodeFromHash, openNode, routeIndex, Router } from './route.svelte'
+import { pageOf, routeIndex, Router } from './route.svelte'
 
 /* The shell reads slide direction from this ordering, so the numbers have to
  * match the order the tab bar draws them in — now on the left, home on the
@@ -40,6 +40,60 @@ describe('Router', () => {
     router.go('home')
     expect(location.hash).toBe('#/settings')
   })
+  /* The price is pushed over the tab it was opened from, as on the iPhone:
+   * the tab underneath stays lit, and back returns to it. */
+  it('opens the price over the tab it came from, and back returns there', () => {
+    location.hash = '#/history'
+    const router = new Router()
+    const stop = router.listen()
+    try {
+      location.hash = '#/price?today'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBe('price')
+      expect(router.current).toBe('history')
+      location.hash = '#/history'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBeNull()
+      expect(router.current).toBe('history')
+    } finally {
+      stop()
+    }
+  })
+
+  it('opens a link to the price over Now, and back stays in the app', () => {
+    location.hash = '#/price'
+    const router = new Router()
+    expect(router.page).toBe('price')
+    expect(router.current).toBe('now')
+    router.back()
+    expect(router.page).toBeNull()
+    expect(location.hash).toBe('')
+  })
+
+  it('closes the page when a tab is chosen', () => {
+    location.hash = '#/price'
+    const router = new Router()
+    router.go('plan')
+    expect(router.page).toBeNull()
+    expect(router.current).toBe('plan')
+  })
+})
+
+describe('pageOf', () => {
+  it('reads the page from the address', () => {
+    expect(pageOf('#/price')).toBe('price')
+    expect(pageOf('#/price?today')).toBe('price')
+    expect(pageOf('#/plan')).toBeNull()
+    expect(pageOf('')).toBeNull()
+  })
+
+  it('reads a node’s page, the four nodes and nothing else', () => {
+    expect(pageOf('#/node/battery')).toBe('node/battery')
+    expect(pageOf('#/node/home')).toBe('node/home')
+    // The car has a page of its own.
+    expect(pageOf('#/node/car')).toBeNull()
+    expect(pageOf('#/node/batteryx')).toBeNull()
+  })
 })
 
 describe('a node’s page', () => {
@@ -47,39 +101,31 @@ describe('a node’s page', () => {
     location.hash = ''
   })
 
-  it('reads the four nodes from the address, and nothing else', () => {
-    expect(nodeFromHash('#/node/battery')).toBe('battery')
-    expect(nodeFromHash('#/node/home')).toBe('home')
-    // The car keeps its own page.
-    expect(nodeFromHash('#/node/car')).toBeNull()
-    expect(nodeFromHash('#/history')).toBeNull()
-  })
-
-  it('opens over the tab it came from and leaves the tab as it was', async () => {
+  it('opens over the tab it came from, and back returns there', () => {
     location.hash = '#/history'
     const router = new Router()
     const stop = router.listen()
     try {
+      location.hash = '#/node/grid'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBe('node/grid')
       expect(router.current).toBe('history')
-      openNode('grid')
-      await new Promise((r) => setTimeout(r, 0))
-      expect(router.node).toBe('grid')
+      location.hash = '#/history'
+      dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(router.page).toBeNull()
       expect(router.current).toBe('history')
-      // A tab tap leaves the page for that tab's top.
-      router.go('plan')
-      expect(router.node).toBeNull()
-      expect(router.current).toBe('plan')
     } finally {
       stop()
     }
   })
 
-  it('goes back to its tab from a link straight to it', () => {
+  it('opens a link to a node over Now, and back stays in the app', () => {
     location.hash = '#/node/solar'
     const router = new Router()
-    expect(router.node).toBe('solar')
+    expect(router.page).toBe('node/solar')
     expect(router.current).toBe('now')
-    router.leaveNode()
-    expect(location.hash === '' || location.hash === '#/').toBe(true)
+    router.back()
+    expect(router.page).toBeNull()
+    expect(location.hash).toBe('')
   })
 })

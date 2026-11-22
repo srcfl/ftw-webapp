@@ -1,18 +1,12 @@
 /* The node timeline's rules, ported case by case from the iPhone's
  * TimelineTests (ftw-app, FTWSharedTests) and the chip cases of
- * NodeLiveTests. */
+ * NodeLiveTests. The window's own cases are in timeline-window.test.ts. */
 
 import { describe, expect, it } from 'vitest'
 import { ZoneClock } from './zone-clock'
+import type { TimelineWindow } from './timeline-window'
 import {
-  AHEAD_MS,
-  HISTORY_MS,
-  MAX_SPAN_MS,
-  MIN_SPAN_MS,
-  aroundNow,
   emptyWords,
-  follow,
-  followsNow,
   orderedSeries,
   readSeries,
   readingAt,
@@ -20,145 +14,11 @@ import {
   readingWhen,
   readingWords,
   recordedEnergy,
-  spanOf,
-  timeAt,
   timelineSummary,
-  today,
   toggledSeries,
-  transformed,
-  windowLabel,
-  type TimelineWindow,
 } from './timeline'
 
-const NOW = 1_800_000_000_000
-const stockholm = new ZoneClock('Europe/Stockholm')
 const utc = new ZoneClock('UTC')
-
-/** A wall time in Stockholm, October 2026 unless said. */
-function local(day: number, hour: number, minute = 0, month = 10): number {
-  // Stockholm is UTC+2 in summer time and UTC+1 after 25 October 03:00.
-  for (const offset of [1, 2]) {
-    const ms = Date.UTC(2026, month - 1, day, hour - offset, minute)
-    const w = stockholm.wall(ms)
-    if (w.hour === hour && w.minute === minute && new Date(ms + stockholm.offsetMs(ms)).getUTCDate() === day) return ms
-  }
-  throw new Error(`no such wall time ${day} ${hour}:${minute}`)
-}
-
-describe('the window', () => {
-  it('keeps the time under a moving finger through a pan', () => {
-    const original = aroundNow(NOW)
-    const next = transformed(original, 0.25, 0.75, 1, NOW)
-    expect(timeAt(next, 0.75)).toBe(timeAt(original, 0.25))
-    expect(followsNow(next)).toBe(false)
-  })
-
-  it('keeps its centroid time while a pinch moves', () => {
-    const original = aroundNow(NOW)
-    const next = transformed(original, 0.3, 0.6, 2, NOW)
-    expect(spanOf(next)).toBe(spanOf(original) / 2)
-    expect(timeAt(next, 0.6)).toBeCloseTo(timeAt(original, 0.3), 6)
-  })
-
-  it('is not moved by readings or late history once panned, and Today goes back', () => {
-    const held = transformed(aroundNow(NOW), 0, 0.5, 1, NOW)
-    expect(follow(held, NOW + 120_000, stockholm)).toEqual(held)
-    const back = today(NOW + 120_000, stockholm)
-    expect(back.isToday).toBe(true)
-  })
-
-  /* A node opens on today, midnight to midnight on the household's clock,
-   * holds through the day and rolls at midnight, into a 25-hour day when
-   * the clock turns back. */
-  it('opens on today and rolls at midnight', () => {
-    let w = today(local(24, 15, 13), stockholm)
-    expect(w.fromMs).toBe(local(24, 0))
-    expect(w.toMs).toBe(local(25, 0))
-    expect(w.isToday && followsNow(w)).toBe(true)
-    const held = w
-    w = follow(w, local(24, 23, 59), stockholm)
-    expect(w).toBe(held)
-    w = follow(w, local(25, 0, 1), stockholm)
-    expect(w.fromMs).toBe(local(25, 0))
-    expect(w.toMs).toBe(local(26, 0))
-    expect(spanOf(w)).toBe(25 * 3_600_000)
-    expect(w.isToday).toBe(true)
-  })
-
-  /* In the first hour of the 25-hour day, a gesture that moves nothing
-   * leaves today as it is: its end is in reach. */
-  it('has the long day in reach from its first hour', () => {
-    const now = local(25, 0, 30)
-    const t = today(now, stockholm)
-    expect(spanOf(t)).toBe(25 * 3_600_000)
-    const still = transformed(t, 0.5, 0.5, 1, now)
-    expect(still).toEqual(t)
-    expect(still.isToday).toBe(true)
-  })
-
-  /* Pinched in on now, the window follows now, so it is live; dragged to
-   * yesterday it holds still. A gesture that moves nothing keeps today. */
-  it('follows now while now is in it and holds yesterday still', () => {
-    const now = local(24, 15)
-    const t = today(now, stockholm)
-    const f = (now - t.fromMs) / spanOf(t)
-    let live = transformed(t, f, f, 24, now)
-    expect(live.isToday).toBe(false)
-    expect(Math.abs(spanOf(live) - 3_600_000)).toBeLessThan(1)
-    expect(live.nowFraction).not.toBeNull()
-    const from = live.fromMs
-    live = follow(live, now + 60_000, stockholm)
-    expect(Math.abs(live.fromMs - (from + 60_000))).toBeLessThan(1)
-    const yesterday = transformed(t, 0, 1, 1, now)
-    expect(yesterday.fromMs).toBe(local(23, 0))
-    expect(followsNow(yesterday)).toBe(false)
-    expect(follow(yesterday, now + 60_000, stockholm)).toBe(yesterday)
-    expect(transformed(t, 0.3, 0.3, 1, now).isToday).toBe(true)
-  })
-
-  it('bounds the past it reaches and the zoom', () => {
-    const initial = aroundNow(NOW)
-    const oldest = transformed(initial, 0, 1_000, 0.0001, NOW)
-    expect(oldest.fromMs).toBe(NOW - HISTORY_MS)
-    expect(spanOf(oldest)).toBe(MAX_SPAN_MS)
-    const closest = transformed(initial, 0.5, 0.5, 1_000, NOW)
-    expect(spanOf(closest)).toBe(MIN_SPAN_MS)
-    const future = transformed(initial, 0, -1_000, 1, NOW)
-    expect(future.toMs).toBe(NOW + AHEAD_MS)
-    expect(followsNow(future)).toBe(false)
-    expect(transformed(initial, Number.NaN, 0, 1, NOW)).toBe(initial)
-  })
-
-  it('keeps elapsed time and the finger across both clock changes', () => {
-    for (const now of [local(29, 4, 0, 3), local(25, 4)]) {
-      const w = aroundNow(now, 6 * 3_600_000)
-      const zoomed = transformed(w, 0.4, 0.6, 2, now)
-      expect(timeAt(zoomed, 0.6)).toBeCloseTo(timeAt(w, 0.4), 6)
-      expect(spanOf(zoomed)).toBe(3 * 3_600_000)
-    }
-  })
-})
-
-describe('what the window shows, in words', () => {
-  const now = local(24, 15)
-  const t = today(now, stockholm)
-
-  it('names a whole day as a person does', () => {
-    expect(windowLabel(t, now, stockholm)).toBe('Today')
-    expect(windowLabel(transformed(t, 0, 1, 1, now), now, stockholm)).toBe('Yesterday')
-    const tomorrow: TimelineWindow = { fromMs: local(25, 0), toMs: local(26, 0), isToday: false, nowFraction: null }
-    expect(windowLabel(tomorrow, now, stockholm)).toBe('Tomorrow')
-  })
-
-  it('names a stretch by its days and times', () => {
-    const night: TimelineWindow = { fromMs: local(23, 18), toMs: local(24, 6), isToday: false, nowFraction: null }
-    expect(windowLabel(night, now, stockholm)).toBe('Yesterday 18:00 – Today 06:00')
-    const hour: TimelineWindow = { fromMs: local(24, 14, 22), toMs: local(24, 15, 22), isToday: false, nowFraction: 0.6 }
-    expect(windowLabel(hour, now, stockholm)).toBe('Today 14:22–15:22')
-    const older: TimelineWindow = { fromMs: local(22, 12), toMs: local(23, 0), isToday: false, nowFraction: null }
-    expect(windowLabel(older, now, stockholm)).toBe('Thu 22 Oct 12:00–24:00')
-  })
-})
 
 describe('what a moment reads', () => {
   it('lets a source observation win without rewriting the stored mean', () => {

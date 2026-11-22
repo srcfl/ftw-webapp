@@ -12,7 +12,6 @@
   import EnergyRing from './EnergyRing.svelte'
   import NowCarRow from './NowCarRow.svelte'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
-  import { openNode, type NodePage } from '$lib/state/route.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
   import type { Component } from 'svelte'
 
@@ -201,11 +200,11 @@
   })
 
   /** Each ring label's own page, as on the iPhone; the car keeps its sheet. */
-  const NODE_PAGE: Record<string, NodePage> = { pv: 'solar', load: 'home', battery: 'battery', grid: 'grid' }
+  const NODE_PAGE: Record<string, string> = { pv: 'solar', load: 'home', battery: 'battery', grid: 'grid' }
 
   function openPlanetControls(scope: ControlScope) {
     if (scope.role === 'ev') { selectedCharger = null; selectedDriver = scope.id?.startsWith('agg-') ? null : scope.name ?? null; evOpen = true }
-    else if (scope.role && NODE_PAGE[scope.role]) openNode(NODE_PAGE[scope.role]!)
+    else if (scope.role && NODE_PAGE[scope.role]) location.hash = `#/node/${NODE_PAGE[scope.role]}`
   }
 
   // A newly mounted dialog can still pull the scroller to itself on some

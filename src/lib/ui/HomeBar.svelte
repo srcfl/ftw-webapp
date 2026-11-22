@@ -27,7 +27,7 @@
     retry?: (() => void) | null
     /** Open the pairing screen from a phone that already has a home. */
     wayBack?: (() => void) | null
-    /** A page opened over a tab: the way back to it, left of the title. */
+    /** Back from a page pushed over the tab, drawn left of the title. */
     back?: (() => void) | null
   }
 
@@ -105,7 +105,7 @@
   }
 </script>
 
-<header class="bar" class:with-back={back !== null}>
+<header class="bar" class:paged={back !== null}>
   {#if back}
     <button type="button" class="back" aria-label="Back" onclick={back}>
       <svg viewBox="0 0 10 18" aria-hidden="true"><path d="M8.5 1.5 1.5 9l7 7.5" /></svg>
@@ -149,19 +149,15 @@
     background: var(--surface);
   }
 
-  /* The way back sits left of the title and its line, as the iPhone's. */
-  .bar.with-back {
+  /* A page's bar: the way back on the left, as the iPhone's. */
+  .bar.paged {
     grid-template-columns: 44px minmax(0, 1fr);
     column-gap: var(--space-3);
-    align-items: center;
-  }
-
-  .with-back > :not(.back) {
-    grid-column: 2;
   }
 
   .back {
-    grid-row: 1 / span 2;
+    grid-row: span 2;
+    align-self: center;
     display: grid;
     place-items: center;
     width: 44px;

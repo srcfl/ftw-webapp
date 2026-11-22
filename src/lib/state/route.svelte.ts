@@ -11,6 +11,11 @@
 
 export type Route = 'now' | 'plan' | 'history' | 'home'
 
+/** A page pushed over a tab, as the iPhone pushes one onto a tab's stack:
+ *  the electricity price, opened from Now, Plan or History, or a node's own
+ *  page, opened from Now's ring or a History row. */
+export type Page = 'price' | `node/${'solar' | 'home' | 'battery' | 'grid'}`
+
 const ROUTES: Route[] = ['now', 'plan', 'history', 'home']
 
 /** Position of a route in the tab bar. The shell reads slide direction from
@@ -33,66 +38,69 @@ function fromHash(hash: string): Route {
   return ROUTES.find((r) => r === name) ?? 'now'
 }
 
-/** A node's own page: its figure and its one timeline. The car has a page
- *  of its own. */
-export type NodePage = 'solar' | 'home' | 'battery' | 'grid'
-
-const NODE_PAGES: readonly NodePage[] = ['solar', 'home', 'battery', 'grid']
-
-/** The node a `#/node/<name>` address opens, or null. */
-export function nodeFromHash(hash: string): NodePage | null {
-  const name = /^#\/node\/([a-z]+)/.exec(hash)?.[1]
-  return NODE_PAGES.find((n) => n === name) ?? null
+/** The page an address opens over its tab, or null. */
+export function pageOf(hash: string): Page | null {
+  const node = /^#\/node\/(solar|home|battery|grid)(?:[?/]|$)/.exec(hash)?.[1]
+  if (node) return `node/${node}` as Page
+  return hash.replace(/^#\/?/, '').split(/[?/]/)[0] === 'price' ? 'price' : null
 }
 
-/** Open a node's page over the tab on screen, as a step the back button
- *  undoes. */
-export function openNode(node: NodePage): void {
-  location.hash = `#/node/${node}`
+/** The tab's address: Now is the bare app. */
+function tabHash(route: Route): string {
+  return route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
 }
 
 export class Router {
   current = $state<Route>('now')
-  /** A node's page over the current tab, or null. The tab stays the one it
-   *  was opened from. */
-  node = $state<NodePage | null>(null)
-  /** The page was opened from inside the app, so going back is a step back;
-   *  a link straight to it goes back to its tab instead. */
-  #nodeOpened = false
+  /** The page over the tab. The tab underneath stays the one it came from,
+   *  and a link straight to a page opens it over Now. */
+  page = $state<Page | null>(null)
+  /** The page was opened from inside the app, so back is the browser's. */
+  #pushed = false
 
   constructor() {
     if (typeof location === 'undefined') return
-    this.node = nodeFromHash(location.hash)
-    this.current = this.node ? 'now' : fromHash(location.hash)
+    this.page = pageOf(location.hash)
+    if (!this.page) this.current = fromHash(location.hash)
   }
 
   /** Returns a teardown, so a component can own the listener. */
   listen(): () => void {
     const onHashChange = () => {
-      const node = nodeFromHash(location.hash)
-      if (node && !this.node) this.#nodeOpened = true
-      this.node = node
-      if (!node) {
-        this.#nodeOpened = false
-        this.current = fromHash(location.hash)
+      const page = pageOf(location.hash)
+      if (page) {
+        this.#pushed = this.page === null
+        this.page = page
+        return
       }
+      this.page = null
+      this.current = fromHash(location.hash)
     }
     addEventListener('hashchange', onHashChange)
     return () => removeEventListener('hashchange', onHashChange)
   }
 
-  /** Back from a node's page to where it was opened. */
-  leaveNode(): void {
-    if (this.#nodeOpened) history.back()
-    else location.replace(this.current === 'now' ? '#/' : `#/${this.current === 'home' ? SETTINGS : this.current}`)
+  /**
+   * Back from a page to its tab. Through the browser's history when the app
+   * pushed the page, so the browser's back and this one agree; opened from a
+   * link, back replaces the address with the tab's instead of leaving.
+   */
+  back(): void {
+    if (this.#pushed) {
+      this.#pushed = false
+      history.back()
+      return
+    }
+    history.replaceState(null, '', location.pathname + location.search + tabHash(this.current))
+    this.page = null
   }
 
   go(route: Route): void {
     // Through the hash rather than straight to the field, so the back button
     // and a shared link both land where the user expects.
-    location.hash = route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
+    location.hash = tabHash(route)
     this.current = route
-    // A tab tap leaves a node's page for that tab's top.
-    this.node = null
+    this.page = null
+    this.#pushed = false
   }
 }

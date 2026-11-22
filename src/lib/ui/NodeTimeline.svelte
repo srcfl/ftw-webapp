@@ -13,7 +13,7 @@
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { AHEAD_MS, HISTORY_MS, follow, spanOf, timeAt, transformed, type TimelineWindow } from '$lib/format/timeline'
+  import { AHEAD_MS, HISTORY_MS, following, timeAt, transformed, type TimelineWindow } from '$lib/format/timeline-window'
   import type { ZoneClock } from '$lib/format/zone-clock'
   import { timelinePicture, type Domain, type TimelineSeries } from './timeline-picture'
 
@@ -58,7 +58,7 @@
   /** The window as drawn: the stored one while a finger is on it, else the
    *  stored one carried along with now. Nothing here writes it back, so a
    *  reading redraws once. */
-  const shown = $derived(interacting ? view : follow(view, nowMs, clock))
+  const shown = $derived(interacting ? view : following(view, nowMs, clock))
 
   // The scale holds still between pictures: it grows at once and shrinks
   // only when the data fills little of it. Plain, so holding it is no news.
@@ -221,7 +221,7 @@
 
   const finger = $derived.by(() => {
     if (scrubMs === null) return null
-    const x = ((scrubMs - shown.fromMs) / spanOf(shown)) * plotW
+    const x = ((scrubMs - shown.fromMs) / (shown.toMs - shown.fromMs)) * plotW
     const r = read(scrubMs)
     return { x, y: r.watts === null ? null : yOf(r.watts), color: r.color, words: r.words }
   })

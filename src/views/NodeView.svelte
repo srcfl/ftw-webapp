@@ -30,7 +30,6 @@
   import { watchLoadpointCharge } from '$lib/state/now-ev-overlay'
   import { flowReadings, flowReadingsFromStatus, fuseView, withLoadpointEv, type SiteStatus } from '$lib/state/flow'
   import { NODE_TITLE, quantised, ringReadings } from '$lib/state/ring'
-  import type { NodePage } from '$lib/state/route.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
   import { controlForPlanet, controlRows } from '$lib/format/control-feedback.js'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
@@ -41,17 +40,18 @@
   import { forecastFromMpc, mpcActions, type Forecast } from '$lib/format/plan-entry'
   import { ZoneClock } from '$lib/format/zone-clock'
   import {
-    HISTORY_MS, NODE_ORDER, emptyWords, follow, nextDay, readSeries, readingAt, readingKind, readingWatts, readingWhen, readingWords,
-    startOfDay, timelineSummary, today, toggledSeries, windowLabel,
-    type Ahead, type ChartSample, type LiveSample, type TimelineReading, type TimelineWindow,
+    NODE_ORDER, emptyWords, readSeries, readingAt, readingKind, readingWatts, readingWhen, readingWords,
+    timelineSummary, toggledSeries, type Ahead, type ChartSample, type LiveSample, type TimelineReading,
   } from '$lib/format/timeline'
+  import { HISTORY_MS, following, todayWindow, windowLabel, type TimelineWindow } from '$lib/format/timeline-window'
   import {
     JOIN_PERIODS, gridCost, homeShares, isLive, nodeFooter, nodeFreshness, readPeriod, solarOutlook, solarShare,
   } from '$lib/format/node-live'
 
   interface Props {
     site: SiteStore
-    node: NodePage
+    /** Opened at `#/node/<node>`; the car has a page of its own. */
+    node: 'solar' | 'home' | 'battery' | 'grid'
   }
 
   let { site, node }: Props = $props()
@@ -262,8 +262,8 @@
     directions: DIRECTIONS[i.node],
   })))
 
-  let view = $state<TimelineWindow>(today(Date.now(), clock))
-  const shownWindow = $derived(follow(view, nowMs, clock))
+  let view = $state<TimelineWindow>(todayWindow(Date.now(), clock))
+  const shownWindow = $derived(following(view, nowMs, clock))
   let enlarged = $state(false)
 
   /** What a moment reads: the page's own series, or the first chosen when
@@ -358,12 +358,13 @@
   // ---- The second fact --------------------------------------------------------------
 
   let prices = $state.raw<Prices | null>(null)
-  const dayStart = $derived(startOfDay(nowMs, clock))
+  const day = $derived(todayWindow(nowMs, clock))
+  const dayStart = $derived(day.fromMs)
   askWhenLive(
     untrack(() => site),
     () => (visible && node === 'grid' && site.session.caps.has(CAP_PRICE_SPOT) ? `prices ${dayStart}` : null),
     async () => {
-      prices = await site.prices({ fromMs: dayStart, toMs: nextDay(dayStart, clock) })
+      prices = await site.prices({ fromMs: dayStart, toMs: day.toMs })
     }
   )
 
@@ -376,7 +377,7 @@
     if (node === 'solar' && forecasts.pv) {
       const now = forecast.find((s) => s.startMs <= nowMs && nowMs < s.startMs + s.durationMs)
       const share = solarShare(reading?.watts ?? 0, now?.pvW ?? null)
-      const outlook = solarOutlook(forecast, nowMs, clock, nextDay(dayStart, clock))
+      const outlook = solarOutlook(forecast, nowMs, clock, day.toMs)
       return { first: share ?? outlook, then: share ? outlook : null }
     }
     return { first: null, then: null }
@@ -465,7 +466,7 @@
   <div class="controls">
     <div class="window">
       <p class="shows">{windowLabel(shownWindow, nowMs, clock)}</p>
-      <button type="button" class="today" class:away={!view.isToday} disabled={view.isToday} aria-hidden={view.isToday} onclick={() => (view = today(Date.now(), clock))}>
+      <button type="button" class="today" class:away={!view.isToday} disabled={view.isToday} aria-hidden={view.isToday} onclick={() => (view = todayWindow(Date.now(), clock))}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H7" /></svg>
         Today
       </button>

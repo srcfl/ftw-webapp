@@ -1,195 +1,21 @@
-/* A node's one timeline: the window it shows, what a moment on it reads,
- * and what its past adds up to.
+/* A node's one timeline: what a moment on it reads, and what its past adds
+ * up to. The window it shows is `timeline-window.ts`.
  *
- * The iPhone's `TimelineWindow`, `TimelineReading`, `TimelineEnergy`,
- * `TimelineLabel` and `SeriesPick` (ftw-app, FTWShared/Charts and
- * FTWKit/State), with the words of `NodeTimeline.swift`. The window is
- * elapsed time, independent of the data that lands in it. A node opens on
- * today, midnight to midnight on the household's clock, and rolls at
- * midnight. After a pan or a pinch the window follows now while now is in
- * it, so a view pinched in on the last minutes is live, and holds still once
- * now has left it, so yesterday stays yesterday.
+ * The iPhone's `TimelineReading`, `TimelineEnergy` and `SeriesPick`
+ * (ftw-app, FTWShared/Charts and FTWKit/State), with the words of
+ * `NodeTimeline.swift`.
  *
  * A stored interval mean and a source observation stay different kinds of
  * evidence on one chart. A mean is never resampled into seconds or added to
  * live energy a second time, and a confirmed hole stays a hole.
  */
 
-import { ZoneClock } from './zone-clock'
+import type { ZoneClock } from './zone-clock'
+import type { TimelineWindow } from './timeline-window'
 import { dayLine, type DayNode } from './day'
 import { formatPower } from './power'
 
 const HOUR_MS = 3_600_000
-
-/** Two days back. */
-export const HISTORY_MS = 48 * HOUR_MS
-/** A day and a little: today's end on the 25-hour day the clock turns back
- *  stays in reach from its first hour, and so does the plan's night. */
-export const AHEAD_MS = 30 * HOUR_MS
-export const MIN_SPAN_MS = 5 * 60_000
-/** The whole reach, two days back and the day ahead, at once. */
-export const MAX_SPAN_MS = HISTORY_MS + AHEAD_MS
-/** Where now sits in a window made around it. */
-export const NOW_POSITION = 0.85
-
-export interface TimelineWindow {
-  readonly fromMs: number
-  readonly toMs: number
-  /** Today's window, as a view opens: it rolls at midnight. */
-  readonly isToday: boolean
-  /** Where now sits while the window follows it; null once now has left. */
-  readonly nowFraction: number | null
-}
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
-
-export function spanOf(w: TimelineWindow): number {
-  return w.toMs - w.fromMs
-}
-
-/** Moves on its own: today at midnight, or with now. */
-export function followsNow(w: TimelineWindow): boolean {
-  return w.isToday || w.nowFraction !== null
-}
-
-/** A window of `spanMs` around now, now at `nowAt` of it, following it. The
- *  car's view opens on the night ahead this way. */
-export function aroundNow(nowMs: number, spanMs = HOUR_MS, nowAt = NOW_POSITION): TimelineWindow {
-  const span = clamp(spanMs, MIN_SPAN_MS, MAX_SPAN_MS)
-  const at = clamp(nowAt, 0, 1)
-  const fromMs = nowMs - span * at
-  return { fromMs, toMs: fromMs + span, isToday: false, nowFraction: at }
-}
-
-// ---- Days on the household's clock ------------------------------------------
-
-/** Local midnight of the day `ms` falls on, on `clock`, across a turn of the
- *  clock between that midnight and `ms`. */
-export function startOfDay(ms: number, clock: ZoneClock): number {
-  const w = clock.wall(ms)
-  const into = (w.hour * 60 + w.minute) * 60_000 + (((ms % 60_000) + 60_000) % 60_000)
-  // The wall's midnight, then the instant whose own offset puts it there.
-  const wallMidnight = ms + clock.offsetMs(ms) - into
-  let m = wallMidnight - clock.offsetMs(ms)
-  for (let i = 0; i < 2; i++) m = wallMidnight - clock.offsetMs(m)
-  return m
-}
-
-/** The midnight after the one at `startMs`: 23, 24 or 25 hours on. */
-export function nextDay(startMs: number, clock: ZoneClock): number {
-  return startOfDay(startMs + 36 * HOUR_MS, clock)
-}
-
-/** The midnight before the one at `startMs`. */
-export function previousDay(startMs: number, clock: ZoneClock): number {
-  return startOfDay(startMs - 12 * HOUR_MS, clock)
-}
-
-/** The whole day `ms` falls in, midnight to midnight. It is today's window
- *  when that day holds now, so it rolls at midnight; a day behind stays. */
-export function dayOf(ms: number, nowMs: number, clock: ZoneClock): TimelineWindow {
-  const fromMs = startOfDay(ms, clock)
-  const toMs = nextDay(fromMs, clock)
-  return { fromMs, toMs, isToday: fromMs <= nowMs && nowMs < toMs, nowFraction: null }
-}
-
-/** Today on `clock`: from its midnight to the next, 23 or 25 hours on a day
- *  the clock turns. */
-export function today(nowMs: number, clock: ZoneClock): TimelineWindow {
-  return dayOf(nowMs, nowMs, clock)
-}
-
-/** The window carried along with now: today rolls at midnight, a window
- *  with now in it keeps now where it was, any other holds still. */
-export function follow(w: TimelineWindow, nowMs: number, clock: ZoneClock): TimelineWindow {
-  if (w.isToday) {
-    const next = today(nowMs, clock)
-    return next.fromMs !== w.fromMs ? next : w
-  }
-  if (w.nowFraction !== null) {
-    const span = spanOf(w)
-    const fromMs = nowMs - w.nowFraction * span
-    return fromMs === w.fromMs ? w : { ...w, fromMs, toMs: fromMs + span }
-  }
-  return w
-}
-
-export function timeAt(w: TimelineWindow, fraction: number): number {
-  return w.fromMs + clamp(fraction, 0, 1) * spanOf(w)
-}
-
-/**
- * The window saved when a gesture started, moved and zoomed. `anchor` is the
- * first finger's or the centroid's fraction, `destination` its new one. This
- * is absolute from that saved window, never an accumulated delta, so a
- * finger keeps its time through a pan or a zoom, across a turn of the clock
- * too.
- */
-export function transformed(
-  w: TimelineWindow,
-  anchor: number,
-  destination: number,
-  magnification: number,
-  nowMs: number
-): TimelineWindow {
-  if (!Number.isFinite(anchor) || !Number.isFinite(destination) || !Number.isFinite(magnification) || magnification <= 0) return w
-  const old = spanOf(w)
-  const span = clamp(old / magnification, MIN_SPAN_MS, MAX_SPAN_MS)
-  const wanted = w.fromMs + anchor * old - destination * span
-  const start = clamp(wanted, nowMs - HISTORY_MS, nowMs + AHEAD_MS - span)
-  // A gesture that leaves the window where it was keeps it today's.
-  const isToday = w.isToday && Math.abs(start - w.fromMs) < 1 && Math.abs(span - old) < 1
-  const f = (nowMs - start) / span
-  return { fromMs: start, toMs: start + span, isToday, nowFraction: isToday || f < 0 || f > 1 ? null : f }
-}
-
-// ---- What the window shows, in words ---------------------------------------
-
-const DAY_MS = 86_400_000
-const dayNames = new Map<string, Intl.DateTimeFormat>()
-
-/** "Fri 23 Oct" on `clock`. */
-function dateWords(ms: number, clock: ZoneClock): string {
-  const key = clock.timeZone ?? ''
-  let f = dayNames.get(key)
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-GB', { timeZone: clock.timeZone, weekday: 'short', day: 'numeric', month: 'short' })
-    dayNames.set(key, f)
-  }
-  const parts = f.formatToParts(ms)
-  const part = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
-  return `${part('weekday')} ${part('day')} ${part('month')}`
-}
-
-/** "Today", "Yesterday", "Tomorrow", or "Fri 23 Oct". */
-function dayWords(ms: number, todayMs: number, clock: ZoneClock): string {
-  const days = Math.round((startOfDay(ms, clock) - todayMs) / DAY_MS)
-  if (days === 0) return 'Today'
-  if (days === -1) return 'Yesterday'
-  if (days === 1) return 'Tomorrow'
-  return dateWords(ms, clock)
-}
-
-/**
- * What a node's timeline shows, as a person says it: "Today", "Yesterday"
- * or "Tomorrow" for a whole day on the household's clock, otherwise the day
- * and the times, "Today 14:22–15:22" or "Fri 23 Oct 22:00 – Today 02:00".
- */
-export function windowLabel(w: TimelineWindow, nowMs: number, clock: ZoneClock): string {
-  const t = today(nowMs, clock)
-  if (w.isToday || (w.fromMs === t.fromMs && w.toMs === t.toMs)) return 'Today'
-  const yesterday = previousDay(t.fromMs, clock)
-  const tomorrowEnd = nextDay(t.toMs, clock)
-  if (w.fromMs === yesterday && w.toMs === t.fromMs) return 'Yesterday'
-  if (w.fromMs === t.toMs && w.toMs === tomorrowEnd) return 'Tomorrow'
-  const from = dayWords(w.fromMs, t.fromMs, clock)
-  // The end at midnight belongs to the day before it.
-  const to = dayWords(w.toMs - 1, t.fromMs, clock)
-  const a = clock.label(w.fromMs)
-  // A day's end reads 24:00 on that day, not 00:00 on the next.
-  const b = from === to && clock.minuteOfDay(w.toMs) === 0 ? '24:00' : clock.label(w.toMs)
-  return from === to ? `${from} ${a}–${b}` : `${from} ${a} – ${to} ${b}`
-}
 
 // ---- What a moment reads -----------------------------------------------------
 
