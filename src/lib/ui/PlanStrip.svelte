@@ -59,20 +59,28 @@
     levelNow?: number | null
     /** The price row's height, in CSS pixels. */
     priceHeight?: number
-    /** Where a tap off the passes, and the price, go. */
-    href: string
+    /** Where a tap off the passes, and the price, go. Null: a tap off the
+     *  passes does nothing, as on the plan's own page. */
+    href: string | null
+    /** Where the price in the header goes, when not `href`. */
+    priceHref?: string | null
     /** Say what the colours mean, under the figures. */
     legend?: boolean
+    /** The battery level's row over the price, for the plan's lanes. */
+    levelHeight?: number
+    /** The pass drawn in full, for a dial over the strip to light. */
+    picked?: PlanPass | null
   }
 
   let {
     entry, moment, hasCar, quarters = STRIP_QUARTERS, sentence, shorter = [], sentenceFirst = false,
-    priceNow, unit, priceLabel = null, levelNow = null, priceHeight = 112, href, legend = false,
+    priceNow, unit, priceLabel = null, levelNow = null, priceHeight = 112, href, priceHref = href, legend = false,
+    levelHeight = 0, picked = $bindable(null),
   }: Props = $props()
 
   const strip = $derived(buildStrip(entry, moment, hasCar, quarters))
   let width = $state(0)
-  const layout = $derived(stripLayout(strip, width, priceHeight))
+  const layout = $derived(stripLayout(strip, width, priceHeight, 10, levelHeight))
 
   /** The pass a tap chose, by id, so it holds while the plan has it. */
   let chosenId = $state<string | null>(null)
@@ -81,6 +89,9 @@
   const pick = $derived(tapped ?? openingPass(strip.passes))
   /** The pass drawn in full. An old plan draws none. */
   const chosen = $derived(strip.grey ? null : pick)
+  $effect(() => {
+    picked = chosen
+  })
   /** The pass whose figures stand under the strip, if any. */
   const shown = $derived(moment.placeholder ? null : sentenceFirst ? tapped : pick)
 
@@ -143,6 +154,30 @@
     }
     return out
   })
+  /** The battery's level as a line through each quarter's end, in the
+   *  colour of what the battery does then; lit within the chosen run. */
+  const levelLines = $derived.by(() => {
+    if (levelHeight <= 0) return []
+    const out: { d: string; hue: string; lit: boolean }[] = []
+    let last: [number, number] | null = null
+    for (let i = 0; i < strip.levelPct.length; i++) {
+      const pct = strip.levelPct[i]
+      if (pct === null || pct === undefined) { last = null; continue }
+      const p: [number, number] = [strip.grid.x(strip.grid.endMs(i), layout.plotWidth), layout.levelY(pct)]
+      if (last) {
+        const b = strip.battery[i] ?? null
+        const lit = !!chosen && chosen.kind !== 'car' && i >= chosen.first && i <= chosen.last
+        const hue = strip.grey ? 'var(--fg-muted)' : b ? HUE[b] : 'var(--fg-dim)'
+        const prev = out[out.length - 1]
+        const seg = `M${last[0]},${last[1]}L${p[0]},${p[1]}`
+        if (prev && prev.hue === hue && prev.lit === lit) prev.d += seg
+        else out.push({ d: seg, hue, lit })
+      }
+      last = p
+    }
+    return out
+  })
+
   /** The hours, never cut at either edge. */
   const hours = $derived(strip.hours
     .map((h) => ({ ...h, x: strip.grid.x(h.ms, layout.plotWidth) }))
@@ -251,7 +286,7 @@
       <span class="doing">{quarter.doing.toUpperCase()}</span>
     {/if}
     {#if priceNow !== null}
-      <a class="price" {href} aria-label="Price now, {priceNow} {unit.toLowerCase()}. Opens the plan.">
+      <a class="price" href={priceHref} aria-label="Price now, {priceNow} {unit.toLowerCase()}. Opens the {priceHref === '#/plan' ? 'plan' : 'prices'}.">
         {#if quarter}
           <span class="mono dim">{quarter.time} ·</span> <span class="fig">{quarter.price ?? '—'}</span>
           <span class="mono dim">{unit}</span>
@@ -274,7 +309,7 @@
     onpointercancel={up}
     onclickcapture={click}
   >
-    <a class="open" {href} draggable="false" aria-label="Plan ahead. {forms[fit]} Opens the plan."></a>
+    {#if href}<a class="open" {href} draggable="false" aria-label="Plan ahead. {forms[fit]} Opens the plan."></a>{/if}
     {#if width > 0}
       <svg width={layout.width} height={layout.height} aria-hidden="true">
         <defs>
@@ -320,6 +355,17 @@
           <rect x={s.x1 - 2} y={CAR_Y - 2} width="2" height={LANE + 4}
             fill={strip.grey ? 'var(--fg-muted)' : HUE.car} opacity={strip.grey ? 0.45 : GHOST} />
         {/each}
+
+        <!-- The level's row: 0 and 100 % with their figures, and the line between. -->
+        {#if levelHeight > 0}
+          {#each [0, 100] as pct (pct)}
+            <rect x="0" y={Math.round(layout.levelY(pct))} width={layout.plotWidth} height="1" fill="var(--fg)" opacity="0.08" />
+            <text class="axis" x={layout.plotWidth + 4} y={layout.levelY(pct)} dominant-baseline="middle" font-size="9">{pct}&nbsp;%</text>
+          {/each}
+          {#each levelLines as l, i (i)}
+            <path d={l.d} fill="none" stroke={l.hue} stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" opacity={l.lit ? 1 : GHOST} />
+          {/each}
+        {/if}
 
         <!-- The scale: half the top and the top, and zero when a price falls under it. -->
         {#each scaleLines as v (v)}

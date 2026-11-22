@@ -29,7 +29,7 @@
 
 import { DAY_ANCHOR_PERMILLE, sample, stepSoc, type HouseConfig, type Reading } from './energy'
 import { simulatedJournal } from './journal'
-import { OP_PLANNER_PREFS_SET, OP_SET_MODE, ROLE_OWNER, ROLE_VIEWER, type Role } from '$lib/protocol/messages'
+import { OP_PLANNER_PREFS_SET, OP_SET_MODE, ROLE_OWNER, ROLE_VIEWER, type Plan, type Role } from '$lib/protocol/messages'
 import { roleHasScope } from '$lib/protocol/contract'
 import { wireBytes } from '$lib/protocol/frame'
 import { buildEnrollmentUrl } from '$lib/identity/enrollment'
@@ -285,6 +285,8 @@ export interface SimApiOptions {
   liveReading?: () => Reading | null
   /** GET /api/planner/prefs, as the box currently holds it. */
   plannerPrefs?: () => Record<string, unknown>
+  /** The plan the box holds, which its planner's document describes. */
+  plan?: () => Plan
   /** The box's updater, and how it restarts onto a new version. */
   update?: SimUpdate
   restart?: SimRestart
@@ -1016,11 +1018,24 @@ export class SimApi {
     const slotMs = 15 * 60_000
     const first = Math.floor(now / slotMs) * slotMs
 
+    // The forecast the planner worked from, and its own reckoning against
+    // no battery, from the plan the box holds: the same house, the same sun.
+    const plan = this.#opts.plan?.()
+    const slots = plan?.slots ?? []
     const actions = []
+    let cost = 0
+    let none = 0
     for (let i = 0; i < 96; i++) {
       const startMs = first + i * slotMs
       const h = new Date(startMs).getUTCHours() + new Date(startMs).getUTCMinutes() / 60
       const charging = h >= 17 && h < 19.5
+      const slot = slots[i]
+      const reading = sample(this.#opts.house, startMs, slot?.socPermille ?? 500, this.#opts.ceilingW)
+      if (slot?.priceMinor != null) {
+        const kwh = slotMs / 3_600_000_000
+        cost += Math.max(0, slot.gridW ?? 0) * kwh * slot.priceMinor
+        none += Math.max(0, reading.loadW + reading.pvW) * kwh * slot.priceMinor
+      }
       actions.push({
         slot_start_ms: startMs,
         slot_len_min: 15,
@@ -1028,6 +1043,9 @@ export class SimApi {
         reason: charging ? 'charge from cheap grid' : 'hold',
         loadpoint_power_w: { carport: charging ? 7200 : 0 },
         loadpoint_soc_pct_by_id: {},
+        forecast_pv_w: Math.abs(reading.pvW),
+        forecast_load_w: reading.loadW,
+        ...(slot?.socPermille != null ? { soc: slot.socPermille / 1000 } : {}),
       })
     }
 
@@ -1037,6 +1055,11 @@ export class SimApi {
         generated_at_ms: now,
         horizon_slots: actions.length,
         actions,
+        ...(plan ? {
+          total_cost_ore: Math.round(cost),
+          initial_soc: (slots[0]?.socPermille ?? 500) / 1000,
+          baselines: { no_battery_ore: Math.round(none) },
+        } : {}),
       },
     })
   }
