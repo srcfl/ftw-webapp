@@ -10,17 +10,18 @@ export const SAFETY_K_MAX = 2
 export const SAFETY_K_STEP = 0.05
 export const SAFETY_K_DEFAULT = 0.3
 
-/** Same names, values and help as Core's web/plan-prefs.js. */
+/** Same names, values and help as Core's web/plan-prefs.js. `brief` is the
+ *  help in one line, under the iPhone's style scale. */
 export const PLAN_STYLES = [
-  { key: 'very_careful', name: 'Very careful', k: 1,
+  { key: 'very_careful', name: 'Very careful', k: 1, brief: 'Plans for a poor day.',
     text: 'Plans for a poor day: much less sun and more use than forecast. Keeps the most in the battery.' },
-  { key: 'careful', name: 'Careful', k: 0.6,
+  { key: 'careful', name: 'Careful', k: 0.6, brief: 'Plans for less sun.',
     text: 'Plans for less sun and more use than forecast.' },
-  { key: 'balanced', name: 'Balanced', k: 0.3,
+  { key: 'balanced', name: 'Balanced', k: 0.3, brief: 'Plans with a little margin.',
     text: 'Plans for a little less sun and a little more use than forecast. A good start for most homes.' },
-  { key: 'bold', name: 'Bold', k: 0.15,
+  { key: 'bold', name: 'Bold', k: 0.15, brief: 'Plans close to the forecast.',
     text: 'Plans close to the forecast.' },
-  { key: 'very_bold', name: 'Very bold', k: 0,
+  { key: 'very_bold', name: 'Very bold', k: 0, brief: 'Plans on the forecast as it is.',
     text: 'Plans on the forecast as it is. Earns the most when it is right and costs more when it is wrong.' },
 ] as const
 
@@ -60,18 +61,11 @@ export interface PlannerPrefs {
   mappedMode: string
 }
 
-const SALE_W = 100
-
 export function clampSafetyK(v: number): number {
   if (!Number.isFinite(v)) return SAFETY_K_DEFAULT
   if (v < SAFETY_K_MIN) return SAFETY_K_MIN
   if (v > SAFETY_K_MAX) return SAFETY_K_MAX
   return v
-}
-
-/** The slider's own resolution, without trailing zeros. */
-export function formatSafetyK(k: number): string {
-  return String(Math.round(clampSafetyK(k) * 100) / 100)
 }
 
 export function trustFromSafetyK(k: number): ForecastTrust {
@@ -121,67 +115,4 @@ export function prefsFromWire(wire: PlannerPrefsWire | null | undefined): Planne
     safetyK,
     mappedMode: mappedPlannerMode(wire),
   }
-}
-
-/** What the dashboard shows under the manual drawer for a mode the plan is not running. */
-const MANUAL_HINT: Record<string, string> = {
-  self_consumption:
-    'Self (manual). Simple grid-zero controller with no planner; charges surplus and discharges to cover local import.',
-  peak_shaving: 'Manual peak shaving. Limits grid import to the peak-limit setting.',
-  charge: 'Manual full charge — forces the battery to charge regardless of price.',
-  idle:
-    "Stop batteries. Every battery is held at 0 W while this mode is on, so none drifts back to the inverter's own behaviour. Fuse protection still applies. EV charging and PV curtailment carry on.",
-}
-
-/** Empty while a planner mode is driving. The slider is the explanation then. */
-export function strategyHint(mode: string | null | undefined): string {
-  if (!mode || mode.startsWith('planner_')) return ''
-  return MANUAL_HINT[mode] ?? ''
-}
-
-
-export interface SaleSlot {
-  startMs: number
-  durationMs: number
-  batteryW: number
-  gridW: number
-}
-
-function isBatterySale(slot: SaleSlot): boolean {
-  return slot.batteryW < -SALE_W && slot.gridW < -SALE_W
-}
-
-function isGridExport(slot: SaleSlot): boolean {
-  return slot.gridW < -SALE_W
-}
-
-function clock(ms: number): string {
-  const d = new Date(ms)
-  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
-}
-
-export function exportSentence(
-  slots: readonly SaleSlot[],
-  exportPermission: BatteryExport,
-  nowMs: number
-): string {
-  const sale = slots.filter(isBatterySale)
-  if (sale.length > 0) {
-    const upcoming = sale.filter((s) => s.startMs + s.durationMs > nowMs)
-    const block = upcoming.length > 0 ? upcoming : sale
-    let last = block[0]!
-    for (let i = 1; i < block.length; i++) {
-      const expected = last.startMs + last.durationMs
-      const next = block[i]!
-      if (Math.abs(next.startMs - expected) > 1000) break
-      last = next
-    }
-    const end = last.startMs + last.durationMs
-    return 'Battery sale planned ' + clock(block[0]!.startMs) + '–' + clock(end) + '.'
-  }
-  if (slots.some(isGridExport)) return 'Solar export only; the battery is not selling.'
-  if (exportPermission === 'allowed') {
-    return 'Battery export is allowed, but FTW found no worthwhile sale.'
-  }
-  return 'Battery sale blocked: permission is off or not checked.'
 }

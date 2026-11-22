@@ -1,49 +1,43 @@
 /* The plan, and changing how the site is run.
  *
  * Kept apart from SiteStore because the plan is asked for rather than
- * streamed, and because a command in flight has a lifecycle the telemetry
- * path does not: sending, accepted, applied — or accepted and never
- * confirmed, which is its own answer and not a failure.
+ * streamed, and because a change in flight has a lifecycle the telemetry
+ * path does not: sent, received, and what the box did with it — applied,
+ * refused, or taken and never confirmed, which is its own answer and not a
+ * failure. The iPhone's ModeModel: a mode, a planning style or the battery's
+ * sale, each one change at a time, each with its receipt.
  */
 
 import type { Plan, SiteMode, CmdResult, ModeInfo } from '$lib/protocol/messages'
 import { OP_PLANNER_PREFS_SET, OP_SET_MODE } from '$lib/protocol/messages'
 import { CommandError } from '$lib/protocol/session'
-import { commandHelp } from '$lib/format/command'
 import { CAP_PLAN_DISPATCH, SCOPE_MODE_WRITE } from '$lib/protocol/contract'
 import {
   PLANNER_FALLBACK_MODE,
   clampSafetyK,
   mappedPlannerMode,
   prefsFromWire,
+  styleForK,
   trustFromSafetyK,
   type PlannerPrefs,
   type PlannerPrefsChange,
   type PlannerPrefsWire,
 } from '$lib/format/plan-prefs'
+import { failure, isPlan, modeLabel, modeName, receipt, refusal, type Ask, type Change, type Receipt } from '$lib/format/mode-words'
 import { callBox } from './box-api'
 import type { SiteStore } from './site.svelte'
 import { FID } from '$lib/format/explanation'
 
-/** What the user sees while an intent is in flight. */
-export type CommandState =
-  | { kind: 'idle' }
-  | { kind: 'sending'; mode: SiteMode }
-  | { kind: 'applied'; mode: SiteMode }
-  | { kind: 'unconfirmed'; mode: SiteMode }
-  | { kind: 'failed'; help: string }
-
-/** How long a settled result stays on screen before the UI goes quiet again. */
-const SETTLE_MS = 4_000
+/** How long a change the box applied keeps its receipt on screen. */
+export const DONE_SHOWN_MS = 8_000
+/** Plans within this of a change of the person's own are that change
+ *  settling; a later one is the box's own replan. */
+export const MOVE_HOLD_MS = 2 * 60_000
 
 export class PlanStore {
   #site: SiteStore
   #timer: ReturnType<typeof setTimeout> | null = null
   #prefsVersion = 0
-  /**
-   * Which `setMode` call is current. A tap while another is in flight must
-   * not let the earlier result paint over the later one.
-   */
 
   /**
    * What the box intends to do, read where the session keeps it.
@@ -70,13 +64,16 @@ export class PlanStore {
   loading = $state(false)
   /** Set when the box could not answer. A sentence, never a code. */
   problem = $state<string | null>(null)
-  command = $state<CommandState>({ kind: 'idle' })
   /** Household planner prefs, as the last GET /api/planner/prefs answered. */
   prefs = $state<PlannerPrefs | null>(null)
-  /** A preference write is in flight. */
-  prefsBusy = $state(false)
-  /** Why the last prefs write did not land. Null when there is nothing to say. */
-  prefsHelp = $state<string | null>(null)
+  /** The last change this phone sent, followed to the box's answer. An
+   *  applied one goes after `DONE_SHOWN_MS`; any other stays until the next. */
+  change = $state.raw<Change | null>(null)
+  /** The plan before a change of the person's own, and when the change's
+   *  plan came. Gone with the box's next plan of its own accord. */
+  move = $state.raw<{ before: Plan; atMs: number } | null>(null)
+  #awaiting: { plan: Plan; atMs: number } | null = null
+  #taken: Plan | null = null
 
   constructor(site: SiteStore) {
     this.#site = site
@@ -120,28 +117,77 @@ export class PlanStore {
     return this.#site.session.modes[index]?.key ?? null
   }
 
-  /** What the toggle should show: the pending choice, else the real one. */
+  /** The choice while it is on its way, and once applied until its receipt
+   *  goes; else what the box reports. A refusal snaps back at once, and a
+   *  change taken but never confirmed shows the box's mode. */
   get shownMode(): SiteMode | null {
-    const c = this.command
-    if (c.kind === 'sending' || c.kind === 'applied' || c.kind === 'unconfirmed') return c.mode
+    const c = this.change
+    if (c?.ask.kind === 'mode' && (c.result === null || c.result === 'applied')) return c.ask.mode
     return this.actualMode
+  }
+
+  /** The battery may sell. Not yet asked is off, as the iPhone shows it. */
+  get shownExport(): boolean {
+    return this.prefs?.batteryExport === 'allowed'
+  }
+
+  /** "Plan · Balanced", or a manual mode's name. */
+  get label(): string | null {
+    const key = this.shownMode
+    return modeLabel(key, this.#info(key)?.label, this.prefs?.safetyK ?? null)
   }
 
   /**
    * True when the shown mode is a manual fallback, not a forecast plan.
    *
    * A planner key — including one this build has never rendered a button
-   * for — is the plan. Uses `shownMode` so a tap on "Use the plan" hides
-   * that button at once, rather than waiting for the box to confirm.
+   * for — is the plan.
    */
   get inManual(): boolean {
     const mode = this.shownMode
-    return mode !== null && !mode.startsWith('planner_')
+    return mode !== null && !isPlan(mode)
   }
 
-  /** A mode change or a prefs write is on the wire. One at a time. */
+  /** A change is on the wire. One at a time. */
+  get sending(): boolean {
+    return this.change !== null && this.change.result === null
+  }
+
   get controlsLocked(): boolean {
-    return this.command.kind === 'sending' || this.prefsBusy
+    return this.sending
+  }
+
+  /** Caps kept from an earlier launch draw a control; only a box that has
+   *  spoken in this session makes it work. */
+  get heardFromBox(): boolean {
+    return this.#site.session.heardFromBox
+  }
+
+  /** Commands travel only on a streaming session. */
+  get connected(): boolean {
+    return this.#site.session.phase === 'streaming' && this.#site.carrier !== 'cache'
+  }
+
+  /** The receipt of the last change: three marks and a sentence. */
+  get outcome(): Receipt | null {
+    const c = this.change
+    if (!c) return null
+    // The box's receipt of a mode change rides on the session's.
+    const acked = c.acked || (c.ask.kind === 'mode' && c.result === null && this.#site.modeReceipt === 'accepted')
+    return receipt({ ...c, acked }, (key) => modeName(key, this.#info(key)?.label), this.#doubt(c))
+  }
+
+  /** A change the box took and never confirmed, while what it reports still differs. */
+  #doubt(c: Change): boolean {
+    if (c.result !== 'unconfirmed') return false
+    const a = c.ask
+    if (a.kind === 'mode') return this.actualMode !== a.mode
+    if (a.kind === 'style') return this.prefs === null || styleForK(this.prefs.safetyK).style.k !== styleForK(a.k).style.k
+    return this.shownExport !== a.on
+  }
+
+  #info(key: string | null): ModeInfo | undefined {
+    return key === null ? undefined : this.#site.session.modes.find((m) => m.key === key)
   }
 
   /**
@@ -251,46 +297,50 @@ export class PlanStore {
 
   /**
    * Send only the changed preference. Core keeps the other value, including
-   * changes another client made after this phone's last read.
+   * changes another client made after this phone's last read. The choice
+   * shows at once; a refusal puts back what the box had.
    */
   async setPrefs(change: PlannerPrefsChange): Promise<void> {
-    if (this.controlsLocked || !this.canControl || !this.prefs) return
+    if (this.sending || !this.canControl || !this.prefs) return
     const prev = this.prefs
     const k = clampSafetyK(change.safety_k ?? prev.safetyK)
     const batteryExport = change.battery_export ?? prev.batteryExport
+    const ask: Ask = change.safety_k !== undefined
+      ? { kind: 'style', k }
+      : { kind: 'export', on: batteryExport === 'allowed' }
     this.#prefsVersion += 1
-    this.prefsHelp = null
-    this.prefsBusy = true
     this.prefs = {
       forecastTrust: trustFromSafetyK(k),
       batteryExport,
       safetyK: k,
-      mappedMode: prev?.mappedMode ?? PLANNER_FALLBACK_MODE,
+      mappedMode: prev.mappedMode,
     }
-
-    try {
-      const args = change.safety_k === undefined ? { ...change } : { ...change, safety_k: k }
-      const result: CmdResult = await this.#site.command(OP_PLANNER_PREFS_SET, args)
-      if (result.state !== 'applied') {
-        this.prefs = prev
-        this.prefsHelp = commandHelp(result)
-        return
-      }
-      // The write landed. Read mapped_mode back. A failed read leaves the
-      // last mapped mode in place — it does not invent one from the
-      // permission that was just sent.
-      try {
-        await this.#refreshPrefs()
-      } catch {
-        /* the next load() asks again */
-      }
-      void this.#followPlan()
-    } catch (err) {
+    const args = change.safety_k === undefined ? { ...change } : { ...change, safety_k: k }
+    const applied = await this.#send(ask, OP_PLANNER_PREFS_SET, args)
+    if (!applied) {
       this.prefs = prev
-      this.prefsHelp = err instanceof CommandError ? err.help : "That didn't go through. Try again."
-    } finally {
-      this.prefsBusy = false
+      return
     }
+    // The write landed. Read mapped_mode back. A failed read leaves the
+    // last mapped mode in place — it does not invent one from the
+    // permission that was just sent.
+    try {
+      await this.#refreshPrefs()
+    } catch {
+      /* the next load() asks again */
+    }
+  }
+
+  /** A planning style, by its margin: one command, only when it changed. */
+  async setStyle(k: number): Promise<void> {
+    if (this.prefs && styleForK(this.prefs.safetyK).style.k === k) return
+    await this.setPrefs({ safety_k: k })
+  }
+
+  /** Whether the battery may sell to the grid when it pays. */
+  async setExport(on: boolean): Promise<void> {
+    if (this.shownExport === on && this.prefs?.batteryExport !== 'unknown') return
+    await this.setPrefs({ battery_export: on ? 'allowed' : 'not_allowed' })
   }
 
   /**
@@ -319,58 +369,72 @@ export class PlanStore {
   /**
    * Ask the box to run the site differently.
    *
-   * Optimistic in the UI, never in the model: the toggle moves at once, and
+   * Optimistic in the UI, never in the model: the choice shows at once, and
    * `actualMode` still reports what the box last said. If the box refuses,
-   * the toggle snaps back to the truth.
+   * the screen snaps back to the truth.
    */
   async setMode(mode: SiteMode): Promise<void> {
     // A second request would carry the in-flight request's control revision.
-    if (this.controlsLocked || mode === this.shownMode) return
+    if (this.sending || mode === this.shownMode) return
+    await this.#send({ kind: 'mode', mode }, OP_SET_MODE, { mode })
+  }
 
+  /** One change, from tap to the box's answer. True when the box applied it. */
+  async #send(ask: Ask, op: string, args: Record<string, unknown>): Promise<boolean> {
     this.#clearTimer()
-    this.command = { kind: 'sending', mode }
-
+    const change: Change = { ask, acked: false, result: null }
+    this.change = change
+    // The plan on screen is the one the next is set beside.
+    if (this.plan) this.#awaiting = { plan: this.plan, atMs: Date.now() }
+    let result: Change['result']
     try {
-      const result: CmdResult = await this.#site.command(OP_SET_MODE, { mode })
-
-      switch (result.state) {
-        case 'applied':
-          this.command = { kind: 'applied', mode }
-          // The plan is a function of the mode, so it is now wrong on screen —
-          // and the box replans in the background, so one reload can race the
-          // optimizer and fetch the old plan again. Follow until the revision
-          // moves, then stop; a bounded follow, because an optimizer that
-          // never finishes must not leave a poller running forever.
-          void this.#followPlan()
-          break
-        case 'unconfirmed':
-          // The box took it; the hardware has not said so. Neither a success
-          // nor a failure, and the user is told exactly that.
-          this.command = { kind: 'unconfirmed', mode }
-          break
-        default:
-          this.command = { kind: 'failed', help: commandHelp(result) }
-      }
+      const r: CmdResult = await this.#site.command(op, args)
+      result = r.state === 'applied' || r.state === 'superseded' || r.state === 'unconfirmed'
+        ? r.state
+        : { refused: refusal(r.state, r.error?.code) }
     } catch (err) {
-      this.command = {
-        kind: 'failed',
-        help: err instanceof CommandError ? err.help : "That didn't go through. Try again.",
+      result = { refused: failure(err instanceof CommandError ? err.code : undefined) }
+    }
+    // A newer change owns the screen.
+    if (this.change !== change) return result === 'applied'
+    const acked = typeof result === 'string' || this.#site.modeReceipt === 'accepted'
+    this.change = { ask, acked, result }
+    if (result !== 'applied') return false
+    // The plan is a function of the mode and the prefs, so it is now wrong
+    // on screen — and the box replans in the background, so one reload can
+    // race the optimizer and fetch the old plan again. Follow until the
+    // revision moves, then stop.
+    void this.#followPlan()
+    this.#timer = setTimeout(() => {
+      if (this.change?.result === 'applied' && this.change.ask === ask) this.change = null
+      this.#timer = null
+    }, DONE_SHOWN_MS)
+    return true
+  }
+
+  /**
+   * Take the session's plan as it arrives. The plan a change of the
+   * person's own brought is set beside the one before it; plans that follow
+   * within `MOVE_HOLD_MS` are the same change settling, and a later one is
+   * the box's own replan, which ends the comparison.
+   */
+  take(p: Plan | null, now = Date.now()): void {
+    const prev = this.#taken
+    this.#taken = p
+    if (!p || !prev || p.rev === prev.rev) return
+    const before = this.#awaiting
+    if (before) {
+      this.#awaiting = null
+      if (now - before.atMs < MOVE_HOLD_MS) {
+        this.move = { before: before.plan, atMs: now }
+        return
       }
     }
-
-    this.#settleLater()
+    if (this.move && now - this.move.atMs >= MOVE_HOLD_MS) this.move = null
   }
 
   destroy(): void {
     this.#clearTimer()
-  }
-
-  #settleLater(): void {
-    this.#clearTimer()
-    this.#timer = setTimeout(() => {
-      this.command = { kind: 'idle' }
-      this.#timer = null
-    }, SETTLE_MS)
   }
 
   #clearTimer(): void {
@@ -378,4 +442,3 @@ export class PlanStore {
     this.#timer = null
   }
 }
-
