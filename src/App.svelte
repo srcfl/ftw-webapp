@@ -14,7 +14,7 @@
   import Plan from '$views/Plan.svelte'
   import Pair from '$views/Pair.svelte'
   import { SiteStore } from '$lib/state/site.svelte'
-  import { Router, routeIndex, type Route } from '$lib/state/route.svelte'
+  import { Router, routeIndex, tabOf, type Route } from '$lib/state/route.svelte'
   import { checkForAppUpdate } from '$lib/pwa/service-worker.svelte'
 
   // Replaced wholesale when someone signs out. `$state.raw` rather than
@@ -163,17 +163,20 @@
   type HistoryViewComponent = (typeof import('$views/History.svelte'))['default']
   type BoxViewComponent = (typeof import('$views/Box.svelte'))['default']
   type DemoBoxViewComponent = (typeof import('$views/DemoBox.svelte'))['default']
+  type CarViewComponent = (typeof import('$views/Car.svelte'))['default']
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
   let DemoBoxView = $state<DemoBoxViewComponent | null>(null)
-  let viewLoadError = $state({ history: false, box: false })
+  let CarView = $state<CarViewComponent | null>(null)
+  let viewLoadError = $state({ history: false, box: false, car: false })
   let historyLoad: Promise<void> | null = null
   let boxLoad: Promise<void> | null = null
+  let carLoad: Promise<void> | null = null
 
   /** The URL changes at once; the visible panel changes only when it is ready. */
   let displayedRoute = $state<Route | null>(
-    router.current === 'history' || router.current === 'home' ? null : router.current
+    router.current === 'history' || router.current === 'home' || router.current === 'car' ? null : router.current
   )
   /** Which way the incoming panel slides, read off the tab order. */
   let viewDir = $state<'fwd' | 'back'>('fwd')
@@ -181,10 +184,11 @@
     plan: router.current === 'plan',
     history: false,
     home: false,
+    car: false,
   })
   let routeRequest = 0
   let routeSavedFrom: Route | null = null
-  const scrollByRoute: Record<Route, number> = { now: 0, plan: 0, history: 0, home: 0 }
+  const scrollByRoute: Record<Route, number> = { now: 0, car: 0, plan: 0, history: 0, home: 0 }
 
   function loadView(route: Route): Promise<void> {
     if (route === 'history') {
@@ -207,6 +211,16 @@
         })
       return boxLoad
     }
+    if (route === 'car') {
+      carLoad ??= import('$views/Car.svelte')
+        .then((module) => {
+          CarView = module.default
+        })
+        .catch(() => {
+          viewLoadError.car = true
+        })
+      return carLoad
+    }
     return Promise.resolve()
   }
 
@@ -214,6 +228,7 @@
     if (route === 'plan') seen.plan = true
     if (route === 'history') seen.history = true
     if (route === 'home') seen.home = true
+    if (route === 'car') seen.car = true
   }
 
   /**
@@ -248,7 +263,7 @@
       // Now is a glance at the house. Restoring a scroll that had walked
       // down to the fuse would hide the thing someone opened the tab for —
       // the box's own Overview resets to the top for the same reason.
-      scrollPane.scrollTop = route === 'now' ? 0 : scrollByRoute[route]
+      scrollPane.scrollTop = route === 'now' || route === 'car' ? 0 : scrollByRoute[route]
     }
   }
 
@@ -269,9 +284,19 @@
     router.go(route)
   }
 
+  /** The car page's title, its car's name, for the bar. */
+  let carTitle = $state('Car')
+
+  /** The car page's way back: back in history when Now opened it, else to Now. */
+  function carBack(): void {
+    if (router.previous === 'now') history.back()
+    else go('now')
+  }
+
   /** The bar's title: the home's name on Now, the tab's name elsewhere. */
   const barTitle = $derived.by(() => {
     switch (displayedRoute ?? router.current) {
+      case 'car': return carTitle
       case 'plan': return 'Plan ahead'
       case 'history': return 'History'
       case 'home': return 'Settings'
@@ -399,7 +424,7 @@
     connectHelp = null
     restoringHome = false
     resolvingSite = false
-    seen = { plan: false, history: false, home: false }
+    seen = { plan: false, history: false, home: false, car: false }
     displayedRoute = 'now'
     go('now')
   }
@@ -632,7 +657,7 @@
       // stopped. The route has not moved, so the screen being looked at is
       // rebuilt in place against the restored store.
       leaveFailed = true
-      seen = { plan: false, history: false, home: false }
+      seen = { plan: false, history: false, home: false, car: false }
       displayedRoute = null
       void showRoute(router.current)
       throw err
@@ -647,7 +672,7 @@
     site = new SiteStore(__APP_BUILD__)
     siteId = null
     // A view kept from the old store would come back holding the old home.
-    seen = { plan: false, history: false, home: false }
+    seen = { plan: false, history: false, home: false, car: false }
     displayedRoute = null
     go('now')
   }
@@ -668,6 +693,7 @@
       {connectHelp}
       retry={() => void refreshCurrent()}
       wayBack={demoActive ? null : () => (recovering = true)}
+      back={displayedRoute === 'car' ? carBack : null}
     />
   {/if}
 
@@ -717,6 +743,19 @@
           retry={() => void refreshCurrent()}
         />
       </div>
+
+      {#if seen.car}
+        <!-- The car, opened from Now's car row. Loaded when first asked for. -->
+        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'car'}>
+          {#if CarView}
+            <CarView {site} active={displayedRoute === 'car'} bind:title={carTitle} />
+          {:else if viewLoadError.car}
+            <p class="load-note">
+              This screen didn't load — it will try again next time you open the app.
+            </p>
+          {/if}
+        </div>
+      {/if}
 
       {#if seen.plan}
         <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'plan'}>
@@ -776,7 +815,7 @@
       <!-- The iPhone's four tabs: a symbol over a word, the one shown in ink. -->
       <button
         type="button"
-        aria-current={router.current === 'now' ? 'page' : undefined}
+        aria-current={tabOf(router.current) === 'now' ? 'page' : undefined}
         onclick={() => go('now')}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 2.2 4.6 13.1c-.4.5 0 1.2.6 1.2h5.3l-1.3 7.2c-.1.7.8 1.1 1.2.5l8.6-10.9c.4-.5 0-1.2-.6-1.2h-5.3l1.3-7.2c.1-.7-.8-1.1-1.2-.5Z" /></svg>

@@ -361,10 +361,11 @@ export class SiteStore {
    *
    * Resolves with the outcome including 'unconfirmed' — the box accepted it
    * but the hardware never reported back — because that is an answer the UI
-   * has to be able to give, not an error to swallow.
+   * has to be able to give, not an error to swallow. `onAck` hears the box's
+   * receipt, the receipt log's ACCEPTED.
    */
-  command(op: string, args: Record<string, unknown>, guards: Guard[] = []): Promise<CmdResult> {
-    if (op !== OP_SET_MODE) return this.#session.command(op, args, guards).promise
+  command(op: string, args: Record<string, unknown>, guards: Guard[] = [], onAck?: () => void): Promise<CmdResult> {
+    if (op !== OP_SET_MODE) return this.#session.command(op, args, guards, onAck).promise
     // A newer change replaces the receipt of an older one, which then says
     // nothing more.
     if (this.#receiptTimer) clearTimeout(this.#receiptTimer)
@@ -374,7 +375,10 @@ export class SiteStore {
       if (this.#receiptOwner === mine) this.modeReceipt = r
     }
     step('sent')
-    const promise = this.#session.command(op, args, guards, () => step('accepted')).promise
+    const promise = this.#session.command(op, args, guards, () => {
+      step('accepted')
+      onAck?.()
+    }).promise
     const settle = (r: Receipt | null) => {
       if (this.#receiptOwner !== mine) return
       this.modeReceipt = r

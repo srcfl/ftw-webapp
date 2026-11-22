@@ -161,11 +161,9 @@
       requestedCharger = null
     }
   })
-  /** The car row's door: the charger's sheet, at the car's charger. */
+  /** The car row's door: the car's page, at the car's charger. */
   function openCar(loadpointId: string | null) {
-    selectedCharger = loadpointId
-    selectedDriver = null
-    evOpen = true
+    location.hash = loadpointId ? `#/car?charger=${encodeURIComponent(loadpointId)}` : '#/car'
   }
   const hasCar = $derived(ring.some((r) => r.node === 'car'))
 

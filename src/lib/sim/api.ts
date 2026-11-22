@@ -1037,6 +1037,8 @@ export class SimApi {
         generated_at_ms: now,
         horizon_slots: actions.length,
         actions,
+        // What the plan leaves short of the car's goal: nothing, here.
+        loadpoint_shortfall_wh: { carport: 0 },
       },
     })
   }

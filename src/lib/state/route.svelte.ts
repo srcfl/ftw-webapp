@@ -9,15 +9,20 @@
  * to the first frame. The History view itself is loaded on demand.
  */
 
-export type Route = 'now' | 'plan' | 'history' | 'home'
+export type Route = 'now' | 'car' | 'plan' | 'history' | 'home'
 
 const ROUTES: Route[] = ['now', 'plan', 'history', 'home']
 
 /** Position of a route in the tab bar. The shell reads slide direction from
  * it: a tap further down the bar arrives from the right, back up it from
- * the left. */
+ * the left. The car page is opened from Now and sits just after it. */
 export function routeIndex(route: Route): number {
-  return ROUTES.indexOf(route)
+  return route === 'car' ? 0.5 : ROUTES.indexOf(route)
+}
+
+/** The tab a route belongs to: the car page is Now's, as on the iPhone. */
+export function tabOf(route: Route): Route {
+  return route === 'car' ? 'now' : route
 }
 
 /** The address of the fourth tab. Its route keeps the iPhone's own name for
@@ -30,11 +35,14 @@ function fromHash(hash: string): Route {
   // The fourth tab was Box, then Home; a link or bookmark to either still
   // lands there.
   if (name === SETTINGS || name === 'box') return 'home'
+  if (name === 'car') return 'car'
   return ROUTES.find((r) => r === name) ?? 'now'
 }
 
 export class Router {
   current = $state<Route>('now')
+  /** The route before this one in this run, so a page's back can go back. */
+  previous: Route | null = null
 
   constructor() {
     if (typeof location !== 'undefined') this.current = fromHash(location.hash)
@@ -43,7 +51,9 @@ export class Router {
   /** Returns a teardown, so a component can own the listener. */
   listen(): () => void {
     const onHashChange = () => {
-      this.current = fromHash(location.hash)
+      const next = fromHash(location.hash)
+      if (next !== this.current) this.previous = this.current
+      this.current = next
     }
     addEventListener('hashchange', onHashChange)
     return () => removeEventListener('hashchange', onHashChange)
@@ -53,6 +63,7 @@ export class Router {
     // Through the hash rather than straight to the field, so the back button
     // and a shared link both land where the user expects.
     location.hash = route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
+    if (route !== this.current) this.previous = this.current
     this.current = route
   }
 }
