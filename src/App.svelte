@@ -271,7 +271,9 @@
     await tick()
     if (request !== routeRequest || router.current !== route) return
 
-    if (displayedRoute && scrollPane && routeSavedFrom !== displayedRoute) {
+    // Under a page, the tab's place was kept when the page opened, and the
+    // scroller holds the page's.
+    if (displayedRoute && scrollPane && routeSavedFrom !== displayedRoute && !router.page) {
       scrollByRoute[displayedRoute] = scrollPane.scrollTop
     }
     routeSavedFrom = null
@@ -286,7 +288,10 @@
       // Now is a glance at the house. Restoring a scroll that had walked
       // down to the fuse would hide the thing someone opened the tab for —
       // the box's own Overview resets to the top for the same reason.
-      scrollPane.scrollTop = route === 'now' ? 0 : scrollByRoute[route]
+      const top = route === 'now' ? 0 : scrollByRoute[route]
+      // Under a page, the tab takes its place when the page goes.
+      if (router.page) scrollByRoute[route] = top
+      else scrollPane.scrollTop = top
     }
   }
 
@@ -301,8 +306,10 @@
     // Save before changing the hash. WebKit may reset the scroller as it
     // updates history, which is too late for the async panel swap to read it.
     // Under a page, the tab's own place is the one kept when the page opened.
-    if (displayedRoute && scrollPane) {
-      scrollByRoute[displayedRoute] = router.page ? tabScroll : scrollPane.scrollTop
+    // A tap on the tab already shown changes no tab, so there is nothing to
+    // save, and a mark left here would stop the next tab change saving.
+    if (route !== router.current && displayedRoute && scrollPane) {
+      if (!router.page) scrollByRoute[displayedRoute] = scrollPane.scrollTop
       routeSavedFrom = displayedRoute
     }
     router.go(route)
@@ -362,12 +369,11 @@
   // a node's own page. A page covers its tab, which keeps its place: the page
   // opens at its top, and back returns to where the tab was. Loaded when first
   // asked for.
-  let tabScroll = 0
   let pageShown = false
   $effect.pre(() => {
     const page = router.page
     untrack(() => {
-      if (page && !pageShown && scrollPane) tabScroll = scrollPane.scrollTop
+      if (page && !pageShown && scrollPane && displayedRoute) scrollByRoute[displayedRoute] = scrollPane.scrollTop
       if (page === 'price' && !PriceView) void import('$views/Price.svelte').then((m) => (PriceView = m.default))
       if (page === 'car' && !CarView) void import('$views/Car.svelte').then((m) => (CarView = m.default))
       if (page?.startsWith('node/') && !NodeView) void import('$views/NodeView.svelte').then((m) => (NodeView = m.default))
@@ -378,7 +384,7 @@
     untrack(() => {
       if (page === null && !pageShown) return
       viewDir = page ? 'fwd' : 'back'
-      if (scrollPane) scrollPane.scrollTop = page ? 0 : tabScroll
+      if (scrollPane) scrollPane.scrollTop = page || !displayedRoute ? 0 : scrollByRoute[displayedRoute]
       pageShown = page !== null
     })
   })

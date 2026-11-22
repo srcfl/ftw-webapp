@@ -128,6 +128,15 @@ async function houseOnScreen() {
   await screen.findByRole('button', { name: LIVE_LINE }, { timeout: 4_000 })
 }
 
+/** Tap History and wait until it is the panel on screen, at its own place. */
+async function historyShown() {
+  ;(await screen.findByRole('button', { name: /^history$/i })).click()
+  const words = await screen.findByText(/Longer periods/i, undefined, { timeout: 4_000 })
+  const panel = words.closest<HTMLElement>('.view')
+  await vi.waitFor(() => expect(panel?.hidden).toBe(false), { timeout: 4_000 })
+  await new Promise((r) => setTimeout(r, 20))
+}
+
 /** Open the one page that can leave, and answer the question it asks. */
 async function confirmSignOut() {
   ;(await screen.findByRole('button', { name: /^settings$/i })).click()
@@ -479,6 +488,53 @@ describe('signing out, from the phone', () => {
 
     ;(await screen.findByRole('button', { name: /^now$/i })).click()
     await vi.waitFor(() => expect(main.scrollTop).toBe(0), { timeout: 4_000 })
+  })
+
+  /* A tap on the tab already shown left a mark that stopped the next tab
+   * change saving its place, so the browser's back and forward brought
+   * History back where it had been before, 125 px rather than 120. */
+  it('keeps the place of a tab tapped again, through the browser’s back', async () => {
+    location.hash = ''
+    await houseOnScreen()
+    const main = document.querySelector('main')!
+    const tab = (name: RegExp) => screen.findByRole('button', { name })
+
+    await historyShown()
+    main.scrollTop = 125
+    ;(await tab(/^history$/i)).click()
+    main.scrollTop = 120
+
+    const shown = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-current')
+    history.back()
+    await vi.waitFor(() => expect(shown(/^now$/i)).toBe('page'), { timeout: 4_000 })
+    history.forward()
+    await vi.waitFor(() => expect(shown(/^history$/i)).toBe('page'), { timeout: 4_000 })
+    await vi.waitFor(() => expect(main.scrollTop).toBe(120), { timeout: 4_000 })
+  })
+
+  /* History, a node's page, then Plan. Back from Plan is History where it
+   * was left, with no page over it. */
+  it('goes back from a tab to the one a page was opened over, at its place', async () => {
+    location.hash = ''
+    await houseOnScreen()
+    const main = document.querySelector('main')!
+    const tab = (name: RegExp) => screen.findByRole('button', { name })
+
+    await historyShown()
+    main.scrollTop = 120
+    location.hash = '#/node/grid'
+    const page = () => document.querySelector('.view.page')
+    await vi.waitFor(() => expect(page()).not.toBeNull(), { timeout: 4_000 })
+
+    ;(await tab(/^plan$/i)).click()
+    await vi.waitFor(() => expect(location.hash).toBe('#/plan'), { timeout: 4_000 })
+    history.back()
+    await vi.waitFor(() => {
+      expect(location.hash).toBe('#/history')
+      expect(screen.getByRole('button', { name: /^history$/i }).getAttribute('aria-current')).toBe('page')
+    }, { timeout: 4_000 })
+    expect(page(), 'the page came back over a tab').toBeNull()
+    await vi.waitFor(() => expect(main.scrollTop).toBe(120), { timeout: 4_000 })
   })
 })
 
