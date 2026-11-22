@@ -49,9 +49,25 @@ export interface ControlFeedback {
   /** The current the charger signals to the car now. */
   pilot_a?: number | null
   dynamic_limit_a?: number | null
-  /** The current the charger lets the car take, when its driver reports it. */
+  /** The current the charger lets the car take, when its driver reports it,
+   *  or a battery's learned current limit. */
   limit_a?: number | null
   limited_by?: string
+  /**
+   * A battery limit that explains a shortfall: positive watts in the order's
+   * direction. Under a grid limit, limit_room_w is what is left for the
+   * battery. Each is absent or null when Core does not know it.
+   */
+  limit_w?: number | null
+  limit_room_w?: number | null
+  /** "device" or "learned". */
+  limit_source?: string
+  /** "grid_import", "grid_export", "battery_current", "battery_power" or "battery_reported". */
+  limit_kind?: string
+  /** How many runs showed a learned limit, since when, and the limit it replaced. */
+  limit_seen?: number | null
+  limit_since_ms?: number | null
+  limit_earlier_w?: number | null
   make?: string
   charging_phase?: string
   charging_phase_max_w?: number | null

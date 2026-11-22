@@ -20,16 +20,29 @@ describe('happened', () => {
     const list = words((simulatedJournal(NOW, { severity: 'warning' }, 'lynx', 'easee') as { spans: unknown[] }).spans, (simulatedJournal(NOW, {}, 'lynx', 'easee') as { notifications: unknown[] }).notifications, new Map([['easee', { kind: 'charger' }]]))
     expect(list.map((e) => e.title)).toEqual([
       'No fresh readings',
+      'On standby',
       'lynx is not following FTW',
       'Battery behind the plan',
       'Not following',
       'FTW was not in control',
     ])
     expect(list[0]).toMatchObject({ name: 'easee · charger', text: 'The charger was not reporting.' })
-    expect(list[2]).toMatchObject({ text: 'Planned 1.1 kWh charge, delivered 0.3 kWh.', name: null })
-    expect(list[3]).toMatchObject({ name: 'lynx · battery', text: 'Asked for 4.2 kW charge, delivered 1.2 kW on average.' })
-    expect(list[4]).toMatchObject({ name: null, text: 'FTW stopped control because the grid meter readings are out of date.' })
-    expect(list[4]!.when).toMatch(/ · 3 s$/)
+    expect(list[1]).toMatchObject({ name: 'lynx · battery', mark: 'warning', text: 'Asked for 2.8 kW discharge, delivered 0 W on average.' })
+    expect(list[3]).toMatchObject({ text: 'Planned 1.1 kWh charge, delivered 0.3 kWh.', name: null })
+    expect(list[4]).toMatchObject({ name: 'lynx · battery', text: 'Asked for 4.2 kW charge, delivered 1.2 kW on average.' })
+    expect(list[5]).toMatchObject({ name: null, text: 'FTW stopped control because the grid meter readings are out of date.' })
+    expect(list[5]!.when).toMatch(/ · 3 s$/)
+  })
+
+  it('keeps the demo’s battery limits in the record, and leaves them out of what needs a look', () => {
+    const all = (simulatedJournal(NOW, {}, 'lynx', 'easee') as { spans: { reason?: string; severity: string }[] }).spans
+    expect(all.filter((s) => ['learned_limit', 'battery_limit'].includes(s.reason ?? '')).map((s) => s.severity)).toEqual(['info', 'info'])
+    const warned = (simulatedJournal(NOW, { severity: 'warning' }, 'lynx', 'easee') as { spans: { reason?: string }[] }).spans
+    expect(warned.map((s) => s.reason)).not.toContain('learned_limit')
+    expect(warned.map((s) => s.reason)).not.toContain('battery_limit')
+    const titles = words(all).map((e) => e.title)
+    expect(titles).not.toContain('At its usual limit')
+    expect(titles).not.toContain('Limited by the battery')
   })
 
   it('keeps a device line that a short block only touches', () => {
@@ -59,6 +72,34 @@ describe('happened', () => {
     const [e] = words([span({ subject: 'ev:easee', driver: 'easee', kind: 'ev', status: 'limited', reason: 'load_balancer_limit', last: row })])
     expect(e).toMatchObject({ title: 'Limited by the charger’s load balancing', name: 'easee · charger' })
     expect(e!.text).toBe('Easee limits the charger to 7 A (its load balancing). FTW asked for 16 A; the car takes 4.8 kW.')
+  })
+
+  it('words a battery on standby as the live row does', () => {
+    const last = { driver: 'lynx', kind: 'battery', status: 'not_following', reason: 'device_standby', severity: 'warning', sent_w: -2800, actual_w: 0, evidence: 'measured' }
+    const standby = { reason: 'device_standby', last }
+    const [measured] = words([span({ ...standby, requested_w: pw(-2800), actual_w: pw(0) })])
+    expect(measured).toMatchObject({ title: 'On standby', name: 'lynx · battery', mark: 'warning', text: 'Asked for 2.8 kW discharge, delivered 0 W on average.' })
+    const [bare] = words([span(standby)])
+    expect(bare!.text).toBe('Asked for 2.8 kW discharge, but the battery reports that it is on standby or starting up.')
+    const [nothing] = words([span({ reason: 'device_standby' })])
+    expect(nothing).toMatchObject({ title: 'On standby', text: 'Asked for the new target, but the battery reports that it is on standby or starting up.' })
+  })
+
+  it('words a battery limit in the live row’s words, should the box ever mark one for a look', () => {
+    const last = { driver: 'lynx', kind: 'battery', status: 'limited', reason: 'learned_limit', severity: 'info', sent_w: 5000, actual_w: 3600,
+      evidence: 'measured', limit_kind: 'grid_import', limit_w: 4316, limit_room_w: 3610, limit_seen: null, limit_since_ms: null }
+    const [learned] = words([span({ status: 'limited', reason: 'learned_limit', severity: 'warning', last })])
+    expect(learned).toMatchObject({ title: 'At its usual limit', text: 'The inverter takes at most 4.3 kW from the grid, which leaves 3.6 kW for the battery.' })
+    const [reported] = words([span({ status: 'limited', reason: 'battery_limit', severity: 'warning' })])
+    expect(reported).toMatchObject({ title: 'Limited by the battery', text: 'The battery reports a limit below what FTW asked for.' })
+    for (const e of [learned!, reported!]) expect(`${e.title} ${e.text}`).not.toMatch(/_|undefined|NaN|null|cannot describe|\b(\w+) \1\b/)
+  })
+
+  it('never lists a battery limit Core marks as info', () => {
+    expect(words([
+      span({ id: 1, status: 'limited', reason: 'learned_limit', severity: 'info' }),
+      span({ id: 2, status: 'limited', reason: 'battery_limit', severity: 'info' }),
+    ])).toEqual([])
   })
 
   it('names the direction when the device went the other way', () => {
