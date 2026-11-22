@@ -1,6 +1,6 @@
 <!--
   Settings, the fourth tab: the iPhone's list, in its order. The home's name
-  over the box's version, access, notifications, this phone, the price
+  over its cars and the box's version, access, notifications, this phone, the price
   shown, the look, and what FTW is. Each row opens a page; the page's address is under
   #/settings, so the browser's back works and a notice can open one.
 
@@ -33,6 +33,8 @@
   import PriceShownGroup from '$lib/ui/PriceShownGroup.svelte'
   import About, { PRIVACY_URL } from '$views/About.svelte'
   import Access from '$views/Access.svelte'
+  import CarsRow from '$views/CarsRow.svelte'
+  import CarsSettings from '$views/CarsSettings.svelte'
   import BoxVersionPage from '$views/BoxVersion.svelte'
   import Notifications from '$views/Notifications.svelte'
   import Recovery from '$views/Recovery.svelte'
@@ -70,6 +72,7 @@
   onMount(() => nav.listen())
 
   const TITLES: Record<Exclude<SettingsPage, null>, string> = {
+    cars: 'Cars',
     version: 'Version',
     notifications: 'Notifications',
     access: 'Access',
@@ -147,6 +150,7 @@
 <section class="settings" bind:this={screen}>
   {#if nav.page === null}
     <Group title={homeName}>
+      <CarsRow {site} />
       <Row icon="box" value={version.running} href={settingsHash('version')} testid="settings-version">
         <span>FTW on your box</span>
         {#if ready}<span class="sub"><span class="whole">{ready}</span> is ready</span>{/if}
@@ -180,6 +184,9 @@
         <p>FTW {__APP_VERSION__}</p>
       {/snippet}
     </Group>
+  {:else if nav.page === 'cars'}
+    <!-- Its own bar: a car's page is titled with the car's name. -->
+    <CarsSettings {site} back={() => nav.back()} />
   {:else}
     <PageBar title={TITLES[nav.page]} back={() => nav.back()} />
     {#if nav.page === 'version'}

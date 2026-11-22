@@ -6,7 +6,7 @@
  * the first segment to pick the tab; this reads the rest.
  */
 
-export const SETTINGS_PAGES = ['version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const
+export const SETTINGS_PAGES = ['cars', 'version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const
 
 /** A page of Settings, or null for the list itself. */
 export type SettingsPage = (typeof SETTINGS_PAGES)[number] | null
@@ -56,7 +56,8 @@ export class SettingsNav {
       // open behind it, as on the iPhone. The tab itself, #/settings, is the
       // list.
       if (next === null && !/^#\/?(settings|home|box)(?:[/?]|$)/.test(location.hash)) return
-      this.#fromList = this.page === null && next !== null
+      // Within a page (a car of Settings › Cars) the way back stays as it was.
+      if (next !== this.page) this.#fromList = this.page === null && next !== null
       this.page = next
     }
     addEventListener('hashchange', onHashChange)

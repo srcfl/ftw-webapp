@@ -5,6 +5,10 @@
   the charger answers. A long press (or a right click) offers Charge now,
   Pause and Back to the plan, only where each would change something. The
   iPhone's NowCarRow and CarMenu.
+
+  On a box that keeps cars the row is a car's: the one on a charger, else the
+  first, with its name, goal and level, into that car's page. A charger that
+  asks which car is on it, or holds a visitor's car, takes the row first.
 -->
 <script lang="ts">
   import { untrack } from 'svelte'
@@ -13,6 +17,9 @@
   import type { ChargingSnapshot } from '$lib/state/charging-watch'
   import type { LoadpointsStore } from '$lib/state/loadpoints.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
+  import type { Car } from '$lib/format/car'
+  import { householdZone } from '$lib/state/status-line'
+  import { CAP_DER_CAR } from '$lib/protocol/contract'
 
   interface Props {
     site: SiteStore
@@ -46,8 +53,63 @@
     }
   })
 
-  const line = $derived(words?.carRowLine(snapshot.points) ?? null)
+  // ---------- the cars, on a box that keeps them ----------
+
+  const keepsCars = $derived(site.session.caps.has(CAP_DER_CAR))
+  let carWords = $state.raw<typeof import('$lib/format/cars') | null>(null)
+  let reader = $state.raw<typeof import('$lib/state/cars-read') | null>(null)
+  let cars = $state.raw<Car[]>([])
+  /** When the box last listed its cars; null until it has, or after a read that failed. */
+  let carsReadAt = $state<number | null>(null)
+  let carsTried = $state(false)
+  $effect(() => {
+    if (!active || !keepsCars || carWords) return
+    void Promise.all([import('$lib/format/cars'), import('$lib/state/cars-read')]).then(([w, r]) => {
+      carWords = w
+      reader = r
+    })
+  })
+  // Read once the chargers have answered, and again when a charger shows a
+  // car that moved: plugged in, named, asked about, or its level.
+  const news = $derived(reader && keepsCars && snapshot.fresh ? reader.carNews(snapshot.points) : null)
+  $effect(() => {
+    const r = reader
+    if (!active || news === null || !r || site.session.phase !== 'streaming') return
+    let cancelled = false
+    void r.readCars(untrack(() => site)).then(
+      (list) => {
+        if (cancelled) return
+        cars = list
+        carsReadAt = Date.now()
+        carsTried = true
+      },
+      () => {
+        if (!cancelled) carsTried = true
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  })
+
+  const zone = $derived(householdZone(site.session.box?.tz))
+  /** The row: a car's on a box that keeps them, once they are read; the charger's otherwise. */
+  const line = $derived.by(() => {
+    if (!words) return null
+    if (keepsCars) {
+      if (!carsTried) return null
+      const row = carWords && carsReadAt !== null ? carWords.carsRow(cars, snapshot.points, carsReadAt, Date.now(), zone) : null
+      if (row) return row
+    }
+    const l = words.carRowLine(snapshot.points)
+    return l ? { ...l, href: null as string | null } : null
+  })
   const point = $derived<Loadpoint | undefined>(snapshot.points.find((p) => p.id === line?.loadpointId))
+
+  function open() {
+    if (line?.href) location.hash = line.href
+    else onopen(line?.loadpointId ?? null)
+  }
 
   // ---------- the long-press menu ----------
 
@@ -167,7 +229,7 @@
   data-placeholder={line === null}
   aria-label={line ? `${line.title}. ${refused ?? line.detail}` : 'Car'}
   aria-haspopup={actions ? 'menu' : undefined}
-  onclick={() => onopen(line?.loadpointId ?? null)}
+  onclick={open}
   use:longPress={openMenu}
 >
   <svg class="icon" class:live viewBox="0 0 32 24" aria-hidden="true">

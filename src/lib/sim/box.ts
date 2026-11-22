@@ -60,8 +60,9 @@ import {
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
 import { SimApi, evPluggedIn } from './api'
+import { SimCars, type SimCar } from './cars'
 import { SimUpdate } from './update'
-import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN } from '$lib/protocol/contract'
+import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN, CAP_DER_CAR } from '$lib/protocol/contract'
 import { buildPlan, priceAt, importTotalMinor, SIM_VAT_PCT } from './planner'
 import {
   RESOLUTIONS,
@@ -267,8 +268,8 @@ const OP_SCOPES: Record<string, string> = {
 }
 
 /**
- * The car ops. The simulated box keeps no cars and does not claim der.car,
- * so it answers them as a box from before cars does.
+ * The car ops. A simulated box given no cars does not claim der.car, so it
+ * answers them as a box from before cars does.
  */
 const CAR_OPS: readonly string[] = [
   OP_CAR_GOAL_SET,
@@ -344,6 +345,12 @@ export interface SimBoxOptions {
   inlineSubscribe?: boolean
   cloud?: HelloOk['cloud']
   /**
+   * The cars the box keeps. Given, the box lists der.car, names the car on
+   * the carport and answers the car ops; absent, it is a box from before
+   * cars and the charger is the car.
+   */
+  cars?: SimCar[]
+  /**
    * Starting dispatch mode. Defaults to FTW's own default (passive
    * arbitrage). Tests that open the Plan screen already on a manual
    * fallback pass `self_consumption` so they do not have to click through
@@ -401,6 +408,7 @@ export class SimBox {
   #role: Role
   #scopes: string[] | null
   #api: SimApi
+  #cars: SimCars | null
   /** The box's updater: what it runs, what is newer, and how a run goes. */
   readonly update: SimUpdate
   /** The process is gone for a restart. Frames sent meanwhile are lost. */
@@ -434,6 +442,7 @@ export class SimBox {
     this.#cloud = opts.cloud
     if (opts.mode && MODE_KEYS.includes(opts.mode)) this.#mode = opts.mode
     this.update = new SimUpdate(this.#now)
+    this.#cars = opts.cars ? new SimCars(opts.cars) : null
     this.#api = new SimApi({
       update: this.update,
       restart: (offMs, boot) => this.restart(offMs, boot),
@@ -456,7 +465,13 @@ export class SimBox {
       liveReading: () => this.#lastReading,
       plannerPrefs: () => this.plannerPrefsBody(),
       plan: () => this.planNow(),
+      cars: () => this.#cars,
     })
+  }
+
+  /** The cars this box keeps, or null for a box from before cars. The console drives them: `ftwSim.box.cars?.ask()`. */
+  get cars(): SimCars | null {
+    return this.#cars
   }
 
   /**
@@ -691,7 +706,9 @@ export class SimBox {
       mode: this.faults.booting ? 'booting' : proto === PROTO_FLOOR ? 'floor' : 'full',
       box: { id: 'sim-0001', build: this.update.current, tz: this.tz },
       clock: { source: 'ntp', syncedAtMs: this.#startedAtMs, uptimeMs: this.uptimeMs },
-      caps: proto === PROTO_FLOOR ? ['status.core'] : this.#cloud ? [...CAPS, CAP_CLOUD_TUN] : CAPS,
+      caps: proto === PROTO_FLOOR
+        ? ['status.core']
+        : [...CAPS, ...(this.#cloud ? [CAP_CLOUD_TUN] : []), ...(this.#cars ? [CAP_DER_CAR] : [])],
       ...(this.#cloud ? { cloud: this.#cloud } : {}),
       capsHash: 'sim',
       // Sent so the app knows what to draw, and for nothing else. Hiding a
@@ -797,7 +814,7 @@ export class SimBox {
     // An op the box has never heard of is refused by name, exactly as the
     // box refuses it — falling through to some default behaviour would let
     // an app typo pass every test here and fail against every real box.
-    if (!(cmd.op in OP_SCOPES) || CAR_OPS.includes(cmd.op)) {
+    if (!(cmd.op in OP_SCOPES) || (CAR_OPS.includes(cmd.op) && !this.#cars)) {
       this.#cmdResult(cmd.cmdId, 'rejected', { code: 'E_UNKNOWN_OP', args: { op: cmd.op } })
       return
     }
@@ -931,6 +948,23 @@ export class SimBox {
         uptimeMs: this.uptimeMs,
       })
       this.#sendPlan()
+      return
+    }
+
+    // The car ops, on a box that keeps cars: the cable as the box reads it
+    // now, then Core's answer. A tap or a goal for the car on the carport
+    // changes what the charger plans for, so the plan is pushed again.
+    if (this.#cars && CAR_OPS.includes(cmd.op)) {
+      const now = this.#now()
+      this.#cars.cable(evPluggedIn(now), now)
+      const r = this.#cars.act(cmd.op, cmd.args, now)
+      this.#cmdResult(
+        cmd.cmdId,
+        r.state,
+        r.error,
+        r.observed === undefined ? undefined : { value: r.observed, src: 'core', uptimeMs: this.uptimeMs }
+      )
+      if (r.state === 'applied') this.#sendPlan()
       return
     }
 

@@ -35,6 +35,7 @@ import { wireBytes } from '$lib/protocol/frame'
 import { buildEnrollmentUrl } from '$lib/identity/enrollment'
 import { encodeBase64url } from '$lib/identity/base64url'
 import type { SimRestart, SimUpdate } from './update'
+import type { SimCars } from './cars'
 /**
  * The rule types the box's notifications engine knows — the catalogue kinds
  * plus the engine's own older events. The box's list, not the app's: an app
@@ -153,6 +154,7 @@ const ROUTES: Record<string, RouteFacts> = {
   // proved who is asking. The target route it once rode stays actuation,
   // because target also carries one-shot fields that move energy now.
   'GET /api/loadpoints': { tier: 'read' },
+  'GET /api/cars': { tier: 'read' },
   'POST /api/loadpoints/{id}/vehicle': { tier: 'configure' },
   'PUT /api/loadpoints/{id}/schedule': { tier: 'configure', noStepUp: true },
   'DELETE /api/loadpoints/{id}/schedule': { tier: 'configure', noStepUp: true },
@@ -289,6 +291,11 @@ export interface SimApiOptions {
   plannerPrefs?: () => Record<string, unknown>
   /** The plan the box holds, which its planner's document describes. */
   plan?: () => Plan
+  /**
+   * The cars the box keeps, on a box that lists der.car; null on one from
+   * before cars. Read with the cable as the loadpoints answer says it.
+   */
+  cars?: () => SimCars | null
   /** The box's updater, and how it restarts onto a new version. */
   update?: SimUpdate
   restart?: SimRestart
@@ -576,6 +583,7 @@ export class SimApi {
     if (route === 'GET /api/savings/daily') return this.#savingsDaily(req.query)
     if (route === 'GET /api/energy/history') return this.#energyHistory(req.query)
     if (route === 'GET /api/loadpoints') return this.#loadpoints()
+    if (route === 'GET /api/cars') return this.#cars(req.role)
     if (route === 'GET /api/mpc/plan') return this.#mpcPlan()
     if (route === 'POST /api/loadpoints/{id}/vehicle') {
       if (matched.params['id'] !== 'carport') return json(404, { error: 'Unknown charger' })
@@ -771,6 +779,17 @@ export class SimApi {
     const hourOfDay = d.getUTCHours() + d.getUTCMinutes() / 60
 
     const pluggedIn = evPluggedIn(now)
+    // On a box that keeps cars the charger names the car on it, shows that
+    // car's level, and plans for that car's goal.
+    const cars = this.#opts.cars?.() ?? null
+    cars?.cable(pluggedIn, now)
+    const goal = cars?.pluggedGoal() ?? null
+    // A visitor's plug-in, and an empty bay, plan for no goal.
+    const schedule = cars
+      ? goal
+        ? { soc: goal.targetPermille / 1000, time_of_day_min: goal.readyByMin, recurring: goal.days !== 0, days: goal.days === 0x7f ? 0 : goal.days }
+        : null
+      : this.#schedule
 
     // What the session has delivered so far: the charging window is flat
     // ~7.2 kW, so the meter is minutes-into-window times that rate.
@@ -798,7 +817,7 @@ export class SimApi {
           current_power_w: powerW,
           control_feedback: controlFeedback('easee', 'ev', powerW, now),
           delivered_wh_session: pluggedIn ? sessionWh : 0,
-          target_soc: typeof this.#schedule?.soc === 'number' ? this.#schedule.soc : 0,
+          target_soc: typeof schedule?.soc === 'number' ? schedule.soc : 0,
           updated_at_ms: now,
           min_charge_w: 4140,
           max_charge_w: 11000,
@@ -825,12 +844,26 @@ export class SimApi {
                 }
               : { state: 'inactive', active: false },
           surplus_only: door.surplusOnly,
-          schedule: this.#schedule
-            ? { ...this.#schedule, time_of_day_min_utc: this.#utcMinute(this.#schedule['time_of_day_min'] as number) }
+          schedule: schedule
+            ? { ...schedule, time_of_day_min_utc: this.#utcMinute(schedule['time_of_day_min'] as number) }
             : { soc: 0, time_of_day_min_utc: 0, recurring: false },
+          ...(cars?.chargerFields(pluggedIn) ?? {}),
         },
       ],
     })
+  }
+
+  /**
+   * GET /api/cars: every car the box keeps, and the ids an owner removed. A
+   * caller without ftw.cars.read sees no sources, as the box redacts them. A
+   * box from before cars keeps none.
+   */
+  #cars(role: Role): ApiAnswer {
+    const cars = this.#opts.cars?.() ?? null
+    if (!cars) return json(200, { cars: [], removed: [] })
+    const now = this.#opts.now()
+    cars.cable(evPluggedIn(now), now)
+    return json(200, cars.answer(now, roleHasScope(role, 'ftw.cars.read')))
   }
 
   /**

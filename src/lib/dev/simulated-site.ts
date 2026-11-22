@@ -10,6 +10,7 @@
  */
 
 import { SimBox, type SimFaults } from '$lib/sim/box'
+import { twoCars } from '$lib/sim/cars'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import type { SiteStore } from '$lib/state/site.svelte'
 
@@ -37,7 +38,9 @@ declare global {
 }
 
 export function attachSimulatedSite(store: SiteStore): SimHandle {
-  const box = new SimBox()
+  // A box that keeps cars, with two: the Model Y on the carport while the
+  // simulated cable is in (17:00 to 07:00 UTC), and the Zoe away.
+  const box = new SimBox({ cars: twoCars(Date.now()) })
 
   // Roughly what the relay costs in production. Zero latency would hide every
   // pending state the UI is supposed to handle.

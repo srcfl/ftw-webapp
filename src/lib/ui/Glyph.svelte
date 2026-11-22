@@ -17,6 +17,7 @@
     | 'archive'
     | 'xmark-circle'
     | 'plus'
+    | 'car'
 </script>
 
 <script lang="ts">
@@ -57,6 +58,10 @@
     <path d="m9 9 6 6 M15 9l-6 6" />
   {:else if name === 'plus'}
     <path d="M12 5v14 M5 12h14" />
+  {:else if name === 'car'}
+    <path d="M3.5 16.5v-3.2c0-.9.5-1.7 1.3-2.1l1.8-.9 1.9-2.9c.5-.7 1.3-1.2 2.2-1.2h4.4c.9 0 1.7.4 2.2 1.1l2.3 3 .9.3c.8.3 1.5 1.1 1.5 2v3.9h-1.6 M7.8 16.5h8.4 M3.5 16.5h.9 M6.6 10.3h12.6" />
+    <circle cx="6.1" cy="16.6" r="1.8" />
+    <circle cx="17.9" cy="16.6" r="1.8" />
   {/if}
 </svg>
 

@@ -1,15 +1,19 @@
 <!--
-  The car, as the iPhone's car view, for one car. Its name is the title. A
-  ring holds the level, lit clockwise from twelve in the car's colour only
-  while live and in ink when FTW assumes it, with the goal marked across it.
-  Then what the charger does and whether the plan makes the goal, the goal
-  itself, how full the car is, and while it is plugged in the speed Charge
-  now runs at and the home battery's help. Plan · Charge now · Pause stay at
-  the foot, with the receipt log in room of its own.
+  The car, as the iPhone's car view. Its name sits over the ring; with more
+  than one car the name is a menu of them all, so a car that is away is one
+  tap from its goal. A ring holds the level, lit clockwise from twelve in
+  the car's colour only while live and in ink when FTW assumes it, with the
+  goal marked across it. Then what the charger does and whether the plan
+  makes the goal, the goal itself, the car on the one timeline (six hours
+  back, eighteen ahead), how full the car is, and while it is plugged in the
+  speed Charge now runs at and the home battery's help. Plan · Charge now ·
+  Pause stay at the foot, with the receipt log in room of its own.
 
   On a box that lists der.car the car is its own: its name, level and goal
-  come from GET /api/cars and change with car.soc.set and car.goal.set. Any
-  other box keeps the charger as its car.
+  come from GET /api/cars and change with car.soc.set and car.goal.set. A
+  plug-in the box asks about opens on "Which car?" (session.car.set), and
+  one it cannot name says it is a visitor's. Any other box keeps the charger
+  as its car.
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
@@ -61,17 +65,21 @@
   } from '$lib/format/car-command'
   import { chargeCurrent, type Loadpoint } from '$lib/format/ev'
   import { FID } from '$lib/format/explanation'
+  import { chargerLine, choiceReceipt, choiceText, identified, unnamed } from '$lib/format/cars'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
   import LevelRing from '$lib/ui/LevelRing.svelte'
   import Receipt from '$lib/ui/Receipt.svelte'
   import Row from '$lib/ui/Row.svelte'
+  import { portal } from '$lib/ui/portal'
+  import CarTimeline from './CarTimeline.svelte'
   import GoalSheet from './GoalSheet.svelte'
   import { wideWindow } from '$lib/ui/pane.svelte'
+  import WhichCar from './WhichCar.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
 
   interface Props {
     site: SiteStore
-    /** The page's title for the bar above it: the car's name. */
+    /** The page's title for the bar above it. The car's name sits over its ring. */
     title?: string
   }
 
@@ -80,15 +88,21 @@
   const store = new CarStore(untrack(() => site))
   onDestroy(() => store.destroy())
 
-  /** The charger the car row opened, from #/car?charger=… */
-  function requested(): string | null {
+  /** The car or the charger the page was opened on, from #/car?car=… or #/car?charger=… */
+  function requested(): { car: string | null; charger: string | null } {
     const [, query = ''] = location.hash.split('?')
-    return new URLSearchParams(query).get('charger')
+    const q = new URLSearchParams(query)
+    return { car: q.get('car'), charger: q.get('charger') }
   }
-  let chargerId = $state<string | null>(requested())
+  let opened = $state(requested())
+  const chargerId = $derived(opened.charger)
+  /** A car picked by its name over the ring, also one that is away. */
+  let picked = $state<string | null>(null)
   $effect(() => {
     const read = () => {
-      if (location.hash.replace(/^#\/?/, '').startsWith('car')) chargerId = requested()
+      if (!location.hash.replace(/^#\/?/, '').startsWith('car')) return
+      opened = requested()
+      picked = null
     }
     addEventListener('hashchange', read)
     return () => removeEventListener('hashchange', read)
@@ -120,27 +134,65 @@
   // ---------- which charger, which car ----------
 
   const points = $derived(store.loadpoints.points)
-  const plugged = $derived(points.find((p) => p.pluggedIn && (!chargerId || p.id === chargerId)) ?? points.find((p) => p.pluggedIn) ?? null)
-  /** The car: the one on the charger, else, with every cable out, the first the box keeps. */
+  /**
+   * The car, on a box that keeps cars: the one picked, the one named, the one
+   * on the charger named, or the first, unless a charger asks which car is on
+   * it. Null for a plug-in the box cannot name.
+   */
   const car = $derived.by(() => {
     if (!store.keepsCars) return null
-    if (plugged) return store.carOn(plugged)
-    return store.cars[0] ?? null
+    const named = store.car(picked) ?? store.car(opened.car)
+    if (named) return named
+    if (chargerId) {
+      const at = points.find((p) => p.id === chargerId)
+      return at ? store.carOn(at) : null
+    }
+    if (store.asking.length) return null
+    return store.ordered[0] ?? null
   })
-  /** The charger: the car's while it is on one; with no car the box keeps, the one asked for or the first. */
+  /** The charger: the car's while it is on one; else the one that asks, the one named, a plugged one or the first. */
   const lp = $derived.by<Loadpoint | null>(() => {
     if (car) return store.chargerOf(car)
-    return plugged ?? points.find((p) => p.id === chargerId) ?? points[0] ?? null
+    if (store.keepsCars && !chargerId && store.asking[0]) return store.asking[0]
+    return points.find((p) => p.id === chargerId) ?? points.find((p) => p.pluggedIn) ?? points[0] ?? null
   })
   $effect(() => {
-    title = car ? carName(car) : 'Car'
+    title = 'Car'
   })
   const loaded = $derived(store.loadpoints.loaded && (!store.keepsCars || store.carsReadAt !== null))
+
+  /** A plug-in on a box that keeps cars whose car it cannot name: it asks, or it is a visitor's. */
+  const asking = $derived(!car && store.keepsCars && lp?.carIdentifiedBy === 'asking' && !!lp.session)
+  const visitor = $derived(!car && store.keepsCars && !!lp && unnamed(lp) && !asking)
+
+  // ---------- the name, and with more than one car a menu of them ----------
+
+  let menuOpen = $state(false)
+  let nameEl = $state<HTMLButtonElement | null>(null)
+  let menuAt = $state({ x: 0, y: 0, w: 0 })
+  function openMenu() {
+    if (!nameEl) return
+    const r = nameEl.getBoundingClientRect()
+    const w = Math.min(280, innerWidth - 32)
+    menuAt = { x: Math.min(Math.max(16, r.left + r.width / 2 - w / 2), innerWidth - 16 - w), y: r.bottom + 6, w }
+    menuOpen = true
+  }
+  function pick(id: string) {
+    menuOpen = false
+    picked = id
+    correcting = false
+    // The address names the car, so a reload opens on it.
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#/car?car=${encodeURIComponent(id)}`)
+  }
 
   const level = $derived(store.level(lp, car, now))
   const schedule = $derived(store.schedule(lp, car))
   const goal = $derived(goalPct(schedule))
   const windows = $derived(lp ? (store.loadpoints.windows[lp.id] ?? []) : [])
+  /** Every charger's planned charging, for the timeline. */
+  const allWindows = $derived(Object.values(store.loadpoints.windows).flat())
+  const goalSave = $derived(store.goalSaveOf(car?.id ?? lp?.id))
+  const choice = $derived(lp && car ? (store.choice[lp.id] ?? null) : null)
   const ready = $derived(lp ? readiness(lp, schedule, level, store.shortfallWh[lp.id], now, zone) : null)
   /** A plug-in, or a car the box keeps: something to say a level of. */
   const hasCar = $derived(!!car || !!lp?.pluggedIn)
@@ -240,8 +292,28 @@
   {:else if !lp && !car}
     <p class="note">This box has no charger.</p>
   {:else}
+    {#if asking && lp}
+      <WhichCar {lp} {store} canChoose={store.canControl} />
+    {:else if visitor}
+      <!-- A plug-in the box cannot name and no longer asks about. -->
+      <div class="visitor">
+        <p class="status">A visitor's car</p>
+        <p class="dim small">FTW does not know this car, so it shows no level.</p>
+      </div>
+    {/if}
     <!-- The level, in a ring; a tap opens the goal. -->
     <section class="hero" aria-label="Level">
+      {#if car}
+        {#if store.cars.length > 1}
+          <button type="button" class="name pick" bind:this={nameEl} aria-haspopup="menu" aria-expanded={menuOpen}
+            aria-label="{carName(car)}. Show another car" data-testid="car-name" onclick={openMenu}>
+            <span>{carName(car)}</span>
+            <svg viewBox="0 0 14 8" aria-hidden="true"><path d="m1.5 1.5 5.5 5 5.5-5" /></svg>
+          </button>
+        {:else}
+          <p class="name" data-testid="car-name">{carName(car)}</p>
+        {/if}
+      {/if}
       <button type="button" class="ring-button" disabled={!canControl || !heard} aria-label="Change the goal" onclick={() => (editing = true)}>
         <LevelRing
           pct={level?.pct ?? 0}
@@ -267,6 +339,8 @@
     <!-- What the charger does now, and whether the plan makes the goal. -->
     <section class="now" aria-label="Charging">
       {#if lp}
+        <!-- Which charger, only where there is more than one. -->
+        {#if car && points.length > 1}<p class="dim small" data-testid="car-charger">{chargerLine(lp)}</p>{/if}
         <p class="status" aria-live="polite">{chargerStatus(lp, windows, zone)}</p>
         {#if sessionLine(lp)}<p class="dim">{sessionLine(lp)}</p>{/if}
         {#if ready}
@@ -277,8 +351,11 @@
             <span>{readinessText(ready, level, now, zone)}</span>
           </p>
         {/if}
-        {#if lp.pluggedIn && !lp.manualActive && !lp.planPending && !lp.planOutdated}
-          <p class="dim" data-testid="car-plan">{planLine(windows, now, zone)}</p>
+        {#if car && identified(lp, store.cars)}<p class="dim small">{identified(lp, store.cars)}</p>{/if}
+        <!-- The tap that named this car, until its receipt fades. -->
+        {#if choice && choice.carId === car?.id}
+          {@const said = choiceText(choice, store.cars)}
+          <div class="named"><Receipt receipt={choiceReceipt(choice)} text={said.text} tone={said.tone} /></div>
         {/if}
       {:else}
         <p class="status">Not plugged in</p>
@@ -298,7 +375,7 @@
         <p class="body">{NO_GOAL}</p>
         {#if canControl}
           <div class="pair">
-            <button type="button" class="pill ink" disabled={!heard || store.goalSave?.kind === 'saving'}
+            <button type="button" class="pill ink" disabled={!heard || goalSave?.kind === 'saving'}
               onclick={() => void store.saveGoal(lp, car, SUGGESTED_GOAL.socPct, SUGGESTED_GOAL.clock, true, SUGGESTED_GOAL.days)}>
               Use {goalLine({ socPct: SUGGESTED_GOAL.socPct, timeOfDayMin: SUGGESTED_GOAL.clock, timeOfDayMinUtc: 0, recurring: true, days: SUGGESTED_GOAL.days })}
             </button>
@@ -306,9 +383,9 @@
           </div>
         {/if}
       {/if}
-      {#if store.goalSave && !editing}
-        <p class="dim" class:alarm={store.goalSave.kind === 'failed'} role="status">
-          {store.goalSave.kind === 'failed' ? store.goalSave.help : store.goalSave.kind === 'saving' ? 'Saving the goal…' : store.goalSave.kind === 'removed' ? 'Goal removed.' : 'Goal saved. FTW is updating the plan.'}
+      {#if goalSave && !editing}
+        <p class="dim" class:alarm={goalSave.kind === 'failed'} role="status">
+          {goalSave.kind === 'failed' ? goalSave.help : goalSave.kind === 'saving' ? 'Saving the goal…' : goalSave.kind === 'removed' ? 'Goal removed.' : 'Goal saved. FTW is updating the plan.'}
         </p>
       {/if}
       {#if schedule && canControl}
@@ -318,6 +395,12 @@
         </div>
       {/if}
     </section>
+
+    <!-- The car on the one timeline: what it charged, and the plan's charging ahead. -->
+    {#if lp}
+      <CarTimeline {site} windows={allWindows} {zone}
+        line={lp.pluggedIn && !lp.manualActive && !lp.planPending && !lp.planOutdated ? planLine(windows, now, zone) : ''} />
+    {/if}
 
     <!-- How full the car is, told by tap. Each tap goes to the box at once. -->
     {#if hasCar}
@@ -448,11 +531,27 @@
   {/if}
 </div>
 
+{#if menuOpen && car}
+  <div class="menu-layer" use:portal>
+    <div class="menu-backdrop" onclick={() => (menuOpen = false)} aria-hidden="true"></div>
+    <div class="menu" role="menu" aria-label="Cars" style:left="{menuAt.x}px" style:top="{menuAt.y}px" style:width="{menuAt.w}px">
+      {#each store.ordered as other (other.id)}
+        <button type="button" role="menuitemradio" aria-checked={other.id === car.id} data-testid="car-pick-{other.id}" onclick={() => pick(other.id)}>
+          <svg class="tick" class:shown={other.id === car.id} viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 4.8" /></svg>
+          <span>{carName(other)}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}
+
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') menuOpen = false }} />
+
 {#if editing}
   <GoalSheet
     {schedule}
     {zone}
-    save={store.goalSave}
+    save={goalSave}
     onsave={(socPct, clock, recurring, days) => store.saveGoal(lp, car, socPct, clock, recurring, days)}
     onremove={() => store.removeGoal(lp, car)}
     onclose={() => (editing = false)}
@@ -501,6 +600,115 @@
   .ring-button {
     padding: 0 40px 8px;
     border-radius: 50%;
+  }
+
+  /* The car's name over its ring; with more than one car a menu of them. */
+  .name {
+    max-width: 100%;
+    margin-bottom: 8px;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+
+  .name.pick {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 4px;
+  }
+
+  .name.pick svg {
+    flex: none;
+    width: 12px;
+    height: 8px;
+    fill: none;
+    stroke: var(--fg-dim);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .visitor {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: var(--space-4);
+  }
+
+  .small {
+    font-size: 13px;
+  }
+
+  .named {
+    padding-top: 6px;
+  }
+
+  .menu-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+  }
+
+  .menu-backdrop {
+    position: absolute;
+    inset: 0;
+  }
+
+  .menu {
+    position: fixed;
+    z-index: var(--z-sheet);
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-elevated);
+    box-shadow: 0 12px 32px var(--scrim);
+    animation: pop var(--motion-fast) var(--ease);
+  }
+
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    font-size: 16px;
+    color: var(--fg);
+    text-align: left;
+  }
+
+  .menu button + button {
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .menu button:active {
+    background: var(--surface-raised);
+  }
+
+  .tick {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    visibility: hidden;
+  }
+
+  .tick.shown {
+    visibility: visible;
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
   }
 
   .ring-button:disabled {
