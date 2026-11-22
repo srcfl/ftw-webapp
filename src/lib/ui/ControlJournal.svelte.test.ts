@@ -28,7 +28,7 @@ describe('What happened', () => {
     expect(api).toHaveBeenCalledWith({ method: 'GET', path: '/api/control/journal', query: JOURNAL_QUERY })
     expect(screen.getByText('Asked for 3.0 kW charge, delivered 0 W on average.')).toBeTruthy()
     expect(screen.getByText(/lynx · battery/)).toBeTruthy()
-    expect(screen.getByText('From your box’s record of the last 24 hours.')).toBeTruthy()
+    expect(screen.getByText('The last 24 hours.')).toBeTruthy()
   })
 
   it('says so when nothing needed a look', async () => {
@@ -85,7 +85,7 @@ describe('What happened', () => {
     render(ControlJournal, { site: site(async () => body({ spans: Array.from({ length: 8 }, (_, i) => span(i + 1)), more: true, notifications: [] })) })
     await screen.findByText('Show 2 more')
     expect(document.querySelectorAll('li').length).toBe(6)
-    expect(screen.getByText(/Only the newest are shown/)).toBeTruthy()
+    expect(screen.getByText('The last 24 hours, newest only.')).toBeTruthy()
     await fireEvent.click(screen.getByText('Show 2 more'))
     expect(document.querySelectorAll('li').length).toBe(8)
   })

@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import FreshnessBand from '$lib/ui/FreshnessBand.svelte'
+  import HomeBar from '$lib/ui/HomeBar.svelte'
   import InstallHint from '$lib/ui/InstallHint.svelte'
   import SourceNotice from '$lib/ui/SourceNotice.svelte'
   import Now from '$views/Now.svelte'
@@ -36,13 +36,6 @@
   // the browser tab's localStorage, and to any install whose localStorage was
   // evicted while the sites survived.
   let siteId = $state<string | null>(readSiteHint())
-  let ChargingNotice = $state<import('svelte').Component<{ site: SiteStore }> | null>(null)
-  $effect(() => {
-    if (!site.heardFromBox || ChargingNotice) return
-    let cancelled = false
-    void import('$lib/ui/ChargingNotice.svelte').then(m => { if (!cancelled) ChargingNotice = m.default })
-    return () => { cancelled = true }
-  })
 
   /** A public simulator session. It has no site id and writes no home to disk. */
   let demoActive = $state(false)
@@ -275,6 +268,16 @@
     }
     router.go(route)
   }
+
+  /** The bar's title: the home's name on Now, the tab's name elsewhere. */
+  const barTitle = $derived.by(() => {
+    switch (displayedRoute ?? router.current) {
+      case 'plan': return 'Plan ahead'
+      case 'history': return 'History'
+      case 'home': return 'Settings'
+      default: return demoActive ? 'Demo home' : 'Home'
+    }
+  })
 
   const needsPairing = $derived(!demoActive && !siteId && !site.paired && !resolvingSite)
 
@@ -651,38 +654,22 @@
 </script>
 
 <div class="app">
-  <!-- Freshness describes data from a box. With nothing paired there is no
-       box and no data, so the band would be answering a question nobody
-       asked — and "showing last known" would be a plain lie.
-
-       Pointed at a home is the test, not "a reading has arrived". A phone
-       that cannot reach its box has no reading and the most pressing question
-       in the app: whether anything is getting through, and how old what it is
-       looking at is. Hiding the band there hides the answer. -->
-  <!-- Nothing about freshness while the pairing screen is up: the readings it
-       would date are not on screen, and this phone is being pointed at a box
-       rather than reading one. -->
-  {#if demoActive}
-    <div class="demo-band" data-live={site.session.phase === 'streaming'} role="status">
-      <span class="demo-dot" aria-hidden="true"></span>
-      <span>{site.session.phase === 'streaming' ? 'Live demo · simulated home' : 'Starting the demo'}</span>
-      <button type="button" onclick={exitDemo}>Exit demo</button>
-    </div>
-  {:else if hasHome && !recovering}
-    <FreshnessBand
-      carrier={site.carrier}
-      transport={site.session.carrier}
-      srcState={site.srcState}
-      ageMs={site.ageMs}
-      phase={site.session.phase}
-      waitMs={site.connectionWaitMs}
-      frameAtMs={site.lastFrameAtMs}
-      bootPct={site.session.boot?.pct ?? null}
-      noCarrier={connectHelp !== null}
+  <!-- Each tab's title with the status line under it, as on the iPhone. Not
+       while the pairing screen is up: the readings it would date are not on
+       screen, and this phone is being pointed at a box rather than reading
+       one. Pointed at a home is the test, not "a reading has arrived": a
+       phone that cannot reach its box most needs to know how old what it is
+       looking at is. -->
+  {#if hasHome && !recovering}
+    <HomeBar
+      {site}
+      title={barTitle}
+      demo={demoActive}
+      {connectHelp}
+      retry={() => void refreshCurrent()}
+      wayBack={demoActive ? null : () => (recovering = true)}
     />
   {/if}
-
-  {#if hasHome && !recovering && ChargingNotice}<ChargingNotice {site} />{/if}
 
   <main bind:this={scrollPane}>
     <div class="pull-refresh" data-state="idle" aria-hidden="true" bind:this={pullIndicator}>
@@ -727,6 +714,7 @@
           active={displayedRoute === 'now'}
           {connectHelp}
           wayBack={() => (recovering = true)}
+          retry={() => void refreshCurrent()}
         />
       </div>
 
@@ -829,40 +817,6 @@
 </div>
 
 <style>
-  .demo-band {
-    z-index: var(--z-band);
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 36px;
-    padding: 0 var(--space-4);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    color: var(--fg-dim);
-    border-bottom: 1px solid var(--line-soft);
-    background: var(--surface-sunken);
-  }
-
-  .demo-dot {
-    width: 6px;
-    height: 6px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--fg-muted);
-  }
-
-  .demo-band[data-live='true'] .demo-dot {
-    background: var(--live);
-  }
-
-  .demo-band button {
-    min-height: 36px;
-    margin-left: auto;
-    color: var(--fg-label);
-    touch-action: manipulation;
-  }
-
   .settling {
     min-height: 60vh;
   }

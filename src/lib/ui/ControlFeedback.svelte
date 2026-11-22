@@ -12,19 +12,23 @@
     controlNumbers,
     controlCurve,
   } from '$lib/format/control-feedback.js'
+  import { deviceKind } from '$lib/state/status-line'
 
-  let { value, live = true }: { value: unknown; live?: boolean } = $props()
+  /** `heading` false: no question above, each device under its own name, as
+   *  the home's control sheet lists them. */
+  let { value, live = true, heading = true }: { value: unknown; live?: boolean; heading?: boolean } = $props()
   const rows = $derived(controlRows(value))
   const ICONS: Record<string, string> = { ok: '✓', neutral: '•', warning: '▲', alarm: '!', stale: '…' }
 </script>
 
 {#if rows.length}
   <section class="control" aria-label="Are we in control?">
-    <p class="question">Are we in control?</p>
+    {#if heading}<p class="question">Are we in control?</p>{/if}
     {#each rows as row (`${row.driver}:${row.kind}`)}
       {@const status = controlStatus(row, live)}
       {@const numbers = controlNumbers(row, live)}
       {@const curve = controlCurve(row, live)}
+      {#if !heading}<p class="device">{row.driver} · {deviceKind(row)}</p>{/if}
       <div class="block" data-tone={status.tone}>
         <h3><span class="icon" aria-hidden="true">{ICONS[status.tone] ?? ICONS.neutral}</span>{status.title}</h3>
         <p class="text">{status.text}</p>
@@ -67,6 +71,13 @@
     text-transform: uppercase;
     color: var(--fg-muted);
     margin: 0 0 8px;
+  }
+  .device {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--fg-dim);
+    margin: 14px 0 6px;
+    padding: 0 4px;
   }
   .block {
     border: 1px solid var(--line);

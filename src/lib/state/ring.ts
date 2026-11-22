@@ -26,7 +26,7 @@ export interface RingReading {
   /** Watts as shown, never signed: the direction is in `word`. Null when
    *  the box sends no such reading. */
   watts: number | null
-  /** What it does, lower case: making, charging, buying, using… */
+  /** What it does, lower case, in the iPhone's words: producing, charging, buying, using… */
   word: string
   /** Its energy's colour, for its name and arc while live. */
   color: string
@@ -116,8 +116,8 @@ function fold(node: Exclude<RingNode, 'home'>, first: FlowPlanet, group: FlowPla
 
 function word(node: RingNode, w: number): string {
   switch (node) {
-    case 'solar': return idle(w) ? 'resting' : 'making'
-    case 'battery': return idle(w) ? 'resting' : w > 0 ? 'charging' : 'giving power'
+    case 'solar': return idle(w) ? 'resting' : 'producing'
+    case 'battery': return idle(w) ? 'resting' : w > 0 ? 'charging' : 'discharging'
     case 'grid': return idle(w) ? 'balanced' : w > 0 ? 'buying' : 'selling'
     case 'car': return idle(w) ? 'resting' : 'charging'
     case 'home': return 'using'
@@ -353,12 +353,12 @@ export function quantisedHolding(watts: number, shown: number | null | undefined
   return Math.abs(watts - shown) > 0.6 * Math.max(step(shown), step(watts)) ? next : shown
 }
 
-/** What a node does, under its figure: "Charging · 68%", or a space when
+/** What a node does, under its figure: "Charging · 68 %", or a space when
  *  there is nothing yet, so the row keeps its height. */
 export function doing(r: RingReading): string {
   const w = r.word.charAt(0).toUpperCase() + r.word.slice(1)
   if (r.levelPct == null) return w || ' '
-  const pct = `${Math.round(r.levelPct)}%`
+  const pct = `${Math.round(r.levelPct)}\u00a0%`
   return w ? `${w} · ${pct}` : pct
 }
 

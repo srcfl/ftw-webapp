@@ -9,7 +9,7 @@ import type { SourceState } from '$lib/protocol/types'
 import { FID } from '$lib/format/explanation'
 import { SiteStore } from './site.svelte'
 
-/* The freshness band, against a box that is not the simulator.
+/* Freshness, as the status line reads it, against a box that is not the simulator.
  *
  * The band read "Live via encrypted relay · no reading yet" for a whole
  * session while every number on screen moved. The app was asking after three

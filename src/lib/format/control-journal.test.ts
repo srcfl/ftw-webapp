@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { happened, journalAnswer, type JournalEntry } from './control-journal'
 import { simulatedJournal } from '$lib/sim/journal'
 
-const hm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const hm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const NOW = new Date(2026, 10, 8, 12, 0, 0).getTime()
 const at = (h: number, m: number, s = 0) => new Date(2026, 10, 8, h, m, s).getTime()
 const NO_SOURCES = new Map<string, { kind: string }>()

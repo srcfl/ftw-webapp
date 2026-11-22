@@ -6,6 +6,7 @@
  * device line are the ones its live row uses. Missing numbers stay missing.
  */
 
+import { clock as clockTime } from '$lib/state/status-line'
 import {
   controlFlow,
   controlPower,
@@ -196,7 +197,8 @@ function merged(a: JournalPower | null, b: JournalPower | null): JournalPower | 
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** The same clock the control feedback beside it prints. */
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+/** Always 24-hour, as the status line and the iPhone. */
+const clock = (ms: number) => clockTime(ms)
 
 /** "06:14", or "yesterday 22:10" before local midnight. */
 function stamp(ms: number, nowMs: number): string {
