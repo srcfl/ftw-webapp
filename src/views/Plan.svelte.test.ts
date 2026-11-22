@@ -160,45 +160,32 @@ describe('a viewer on the Plan screen', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
   })
 
-  it('cannot press a mode, and is told why in the right words', async () => {
+  it('reads the mode in a plain row, with nothing to press', async () => {
     // Not hidden: which mode the house runs in is a reading, and a viewer is
-    // entitled to it. What must not happen is a live button the box will
-    // refuse — they tap it, watch it fail, and learn that the app lies. And
-    // the sentence has to be about this phone rather than about the box,
-    // which supports the change perfectly well.
+    // entitled to it. What must not happen is a live control the box will
+    // refuse — they tap it, watch it fail, and learn that the app lies.
     const site = new SiteStore('test')
     site.connect(
       new LoopbackCarrier(new SimBox({ now: () => MORNING, role: ROLE_VIEWER }), { latencyMs: 0 })
     )
     render(Plan, { props: { site } })
-    await vi.waitFor(() => expect(document.querySelector('button.more')).not.toBeNull(), {
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="plan-mode"]')).not.toBeNull(), {
       timeout: 2_000,
     })
-    ;(document.querySelector('button.more') as HTMLButtonElement).click()
-    await vi.waitFor(() => expect(document.querySelector('button.choice')).not.toBeNull())
-
-    const modes = [...document.querySelectorAll('button.choice')] as HTMLButtonElement[]
-    expect(modes.length).toBeGreaterThan(0)
-    expect(
-      modes.every((b) => b.disabled),
-      'a viewer was offered a mode the box would refuse'
-    ).toBe(true)
-    expect((document.querySelector('input[type="range"]') as HTMLInputElement).disabled).toBe(true)
-
-    expect(document.body.textContent).toMatch(/view-only access/i)
+    const row = document.querySelector('[data-testid="plan-mode"]')!
+    expect(row.tagName, 'a viewer was offered a mode the box would refuse').not.toBe('BUTTON')
+    expect(row.textContent).toMatch(/Plan/)
+    expect(row.querySelector('svg'), 'a plain row carries no chevron').toBeNull()
+    expect(document.querySelector('[data-testid="plan-style-scale"]')).toBeNull()
     expect(document.body.textContent).not.toMatch(/box doesn't support/i)
   })
 
   it('believes the grant the box sent, not its own expansion of the role', async () => {
     // `hello_ok` carries the role AND that role expanded, and the box sends
     // both on purpose: the role is what a sentence names, the scopes are what
-    // a control is checked against. This app expanded the role itself through
-    // a copy of the registry's table, so a box whose table has moved on — a
-    // newer registry, a scope taken out of a role — had its answer overruled
-    // by the app's, and the app drew buttons the box would refuse.
-    //
-    // Named owner, and the grant does not carry the mode scope. The box is
-    // the authority on that and this screen has to obey it.
+    // a control is checked against. Named owner, and the grant does not carry
+    // the mode scope. The box is the authority on that and this screen has
+    // to obey it.
     const site = new SiteStore('test')
     site.connect(
       new LoopbackCarrier(
@@ -207,18 +194,13 @@ describe('a viewer on the Plan screen', () => {
       )
     )
     render(Plan, { props: { site } })
-    await vi.waitFor(() => expect(document.querySelector('button.more')).not.toBeNull(), {
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="plan-mode"]')).not.toBeNull(), {
       timeout: 2_000,
     })
-    ;(document.querySelector('button.more') as HTMLButtonElement).click()
-    await vi.waitFor(() => expect(document.querySelector('button.choice')).not.toBeNull())
-
-    const modes = [...document.querySelectorAll('button.choice')] as HTMLButtonElement[]
-    expect(modes.length).toBeGreaterThan(0)
     expect(
-      modes.every((b) => b.disabled),
+      document.querySelector('[data-testid="plan-mode"]')!.tagName,
       'a control was offered that the grant does not carry'
-    ).toBe(true)
+    ).not.toBe('BUTTON')
   })
 })
 
@@ -389,13 +371,10 @@ describe('a plan the box could not answer', () => {
     // already travelling, so what goes missing is the answer to it and every
     // answer after — the mode really did change, and the plan for it never
     // arrives.
-    const manual = document.querySelector('button.more') as HTMLButtonElement
-    expect(manual, 'manual modes were not offered').toBeTruthy()
-    manual.click()
-    await vi.waitFor(() => expect(document.querySelector('button.choice')).not.toBeNull())
-    const mode = [...document.querySelectorAll('button.choice')].find(
-      (b) => b.getAttribute('aria-pressed') === 'false' && !(b as HTMLButtonElement).disabled
-    ) as HTMLButtonElement
+    await vi.waitFor(() => expect((document.querySelector('[data-testid="plan-mode"]') as HTMLButtonElement | null)?.disabled).toBe(false))
+    ;(document.querySelector('[data-testid="plan-mode"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="mode-sheet"]')).not.toBeNull())
+    const mode = document.querySelector('[data-testid="mode-choice-self_consumption"]') as HTMLButtonElement
     expect(mode, 'no mode to switch to, so nothing under test happened').toBeTruthy()
     mode.click()
 
@@ -873,11 +852,7 @@ describe('the notice under the price chart', () => {
  * card greying out on send read as the tap having done nothing.
  */
 describe('switching how the home is run', () => {
-  function choice(label: string): HTMLButtonElement | undefined {
-    return [...document.querySelectorAll('button.choice')].find((b) =>
-      b.textContent?.includes(label)
-    ) as HTMLButtonElement | undefined
-  }
+  const q = <T extends Element = HTMLButtonElement>(id: string) => document.querySelector(`[data-testid="${id}"]`) as T | null
 
   async function mount(opts: { mode?: string; latencyMs?: number } = {}) {
     vi.spyOn(Date, 'now').mockReturnValue(MORNING)
@@ -889,132 +864,86 @@ describe('switching how the home is run', () => {
     const site = new SiteStore('test')
     site.connect(new LoopbackCarrier(box, { latencyMs: opts.latencyMs ?? 0 }))
     render(Plan, { props: { site } })
-    await vi.waitFor(() => expect(document.querySelector('[data-prefs]')).not.toBeNull(), {
-      timeout: 2_000,
-    })
+    await vi.waitFor(() => expect(q('plan-mode')?.disabled).toBe(false), { timeout: 2_000 })
     return { box, site }
   }
 
-  it('offers the box planning styles instead of Passive and Active buttons', async () => {
-    await mount()
+  async function openSheet() {
+    q('plan-mode')!.click()
+    await vi.waitFor(() => expect(q('mode-sheet')).not.toBeNull())
+    return q<HTMLElement>('mode-sheet')!
+  }
 
-    expect(document.body.textContent).toMatch(/Planning style/)
-    expect(document.body.textContent).toMatch(/Keeps more in the battery/)
-    expect(document.body.textContent).toMatch(/Counts more on the forecast/)
-    const styles = [...document.querySelectorAll('.plan-styles button')]
-    expect(styles.map((button) => button.textContent)).toEqual([
-      'Very careful', 'Careful', 'Balanced', 'Bold', 'Very bold',
-    ])
-    expect(styles[2]!.getAttribute('aria-pressed')).toBe('true')
-    expect(document.body.textContent).toMatch(/FTW used to sell from the battery/)
-    expect(choice('Passive arbitrage')).toBeUndefined()
-    expect(choice('Active arbitrage')).toBeUndefined()
-    expect(choice('Planner (self)'), 'a hidden planner mode was rendered').toBeUndefined()
-    expect(document.body.textContent).not.toMatch(/use the plan/i)
+  it('opens the mode sheet: the plan with its style and sale, then each manual mode', async () => {
+    await mount()
+    await vi.waitFor(() => expect(q('plan-style-scale')).not.toBeNull())
+    expect(q('plan-mode')!.textContent).toMatch(/Mode\s*Plan/)
+    const sheet = await openSheet()
+    const text = sheet.textContent ?? ''
+    expect(text).toMatch(/How your home is run/)
+    expect(text).toMatch(/Charges when cheap, covers the home when dear, and never sells from the battery\./)
+    expect(text).toMatch(/← CAREFUL/)
+    expect(text).toMatch(/BOLD →/)
+    expect(q('mode-style-scale')!.querySelector('.shown')!.textContent).toMatch(/Balanced · Plans with a little margin\./)
+    expect(text).toMatch(/Let the battery sell to the grid when it pays/)
+    // Not yet asked is the switch off, as the iPhone shows it.
+    expect(q<HTMLInputElement>('mode-sells')!.checked).toBe(false)
+    expect(q('mode-choice-plan')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('mode-choice-self_consumption')!.textContent).toMatch(/Own use/)
+    expect(q('mode-choice-idle')!.textContent).toMatch(/Stop batteries\s*Every battery holds at 0 W/)
+    expect(text).toMatch(/A manual mode runs until you choose another\./)
+    expect(text).not.toMatch(/Passive arbitrage|Active arbitrage|Planner \(self\)|No plan\./)
+    expect(text).not.toMatch(/Each choice goes to your box at once/)
   })
 
-  it('saves a style without changing battery export', async () => {
+  it('sends a style once, without changing the sale', async () => {
     const { box } = await mount()
-    const bold = [...document.querySelectorAll('.plan-styles button')].find((b) => b.textContent === 'Bold') as HTMLButtonElement
-    bold.click()
+    await openSheet()
+    const slider = q('mode-style-scale')!.querySelector('[role="slider"]') as HTMLElement
+    await vi.waitFor(() => expect(slider.getAttribute('aria-valuenow')).toBe('2'))
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await vi.waitFor(() => expect(box.safetyK).toBe(0.15))
     expect(box.batteryExport).toBe('unknown')
-    await vi.waitFor(() => expect(bold.getAttribute('aria-pressed')).toBe('true'))
+    await vi.waitFor(() => expect(q('mode-receipt')!.textContent).toMatch(/The planning style is now Bold\./))
+    expect(slider.getAttribute('aria-valuenow')).toBe('3')
   })
 
-  it('keeps manual modes behind Manual…, and offers a way back', async () => {
-    const { box } = await mount({ mode: 'self_consumption' })
+  it('marks a tap at once, says so while sending, and closes once the box applied it', async () => {
+    const { box } = await mount({ latencyMs: 80 })
+    await openSheet()
+    q('mode-choice-self_consumption')!.click()
+    await Promise.resolve()
 
-    await vi.waitFor(() => expect(choice('Self (manual)')).toBeTruthy())
-    const self = choice('Self (manual)')!
-    expect(self.getAttribute('aria-pressed')).toBe('true')
-    expect(self.textContent).toMatch(/in use/i)
-    expect(choice('Passive arbitrage')).toBeUndefined()
-    expect(choice('Active arbitrage')).toBeUndefined()
-    const stop = choice('Stop batteries')
-    expect(stop, 'idle is labelled Stop batteries').toBeTruthy()
-    expect(stop!.textContent).toMatch(/Hold every battery at 0 W/)
-    expect(choice('Idle')).toBeUndefined()
-    expect(document.body.textContent).not.toMatch(/Do nothing/)
+    // The box's mode keeps its tick; the row asked for waits beside it.
+    expect(q('mode-choice-plan')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('mode-choice-self_consumption')!.textContent).toMatch(/Sending to your box/)
+    expect(q('mode-receipt')!.textContent).toMatch(/Sending Own use to your box…/)
+    expect(q('mode-choice-idle')!.disabled, 'a second change went while one was on its way').toBe(true)
+    expect(box.mode, 'the box confirmed before the UI had anything to show').not.toBe('self_consumption')
 
-    const back = document.querySelector('button.use-plan-btn') as HTMLButtonElement | null
-    expect(back, 'Use the plan was not offered').toBeTruthy()
-    back!.click()
-
-    await vi.waitFor(() => expect(box.mode).toBe('planner_passive_arbitrage'))
-    await vi.waitFor(() => expect(document.querySelector('button.use-plan-btn')).toBeNull())
-    expect(choice('Self (manual)')!.getAttribute('aria-pressed')).toBe('false')
+    await vi.waitFor(() => expect(box.mode).toBe('self_consumption'))
+    await vi.waitFor(() => expect(q('mode-receipt')?.textContent).toMatch(/Your box now runs Own use\./))
+    await vi.waitFor(() => expect(q('mode-sheet')).toBeNull(), { timeout: 2_000 })
+    expect(q('plan-mode')!.textContent).toMatch(/Your box now runs Own use\.|Own use/)
   })
 
-  it('follows mapped_mode, including when the battery may sell', async () => {
-    const { box } = await mount({ mode: 'self_consumption' })
-    await vi.waitFor(() => expect(choice('Self (manual)')).toBeTruthy())
-
-    const allow = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Allow') as
-      | HTMLButtonElement
-      | undefined
-    expect(allow, 'the export banner was missing').toBeTruthy()
-    allow!.click()
-    await vi.waitFor(() => {
-      expect(box.batteryExport).toBe('allowed')
-      expect((document.querySelector('button.use-plan-btn') as HTMLButtonElement).disabled).toBe(
-        false
-      )
-    })
-    expect(box.mode, 'allowing export must not leave the manual mode by itself').toBe(
-      'self_consumption'
-    )
-
-    ;(document.querySelector('button.use-plan-btn') as HTMLButtonElement).click()
+  it('hands a manual house back to the plan the box maps, selling too', async () => {
+    const { box, site } = await mount({ mode: 'self_consumption' })
+    await site.command('planner.prefs.set', { battery_export: 'allowed' })
+    const sheet = await openSheet()
+    expect(q('mode-choice-self_consumption')!.getAttribute('aria-pressed')).toBe('true')
+    // The plan's own settings rest while a manual mode runs.
+    expect(q<HTMLInputElement>('mode-sells')!.disabled).toBe(true)
+    expect(sheet.textContent).not.toMatch(/use the plan/i)
+    q('mode-choice-plan')!.click()
     await vi.waitFor(() => expect(box.mode).toBe('planner_arbitrage'))
   })
 
-  it('marks a tap at once, before the box has confirmed', async () => {
-    const { box } = await mount({ latencyMs: 80 })
-
-    const more = document.querySelector('button.more') as HTMLButtonElement | null
-    expect(more, 'the manual drawer was not offered').toBeTruthy()
-    expect(more!.textContent).toMatch(/Manual…/)
-    more!.click()
-    await vi.waitFor(() => expect(choice('Self (manual)')).toBeTruthy())
-    choice('Self (manual)')!.click()
-
-    await Promise.resolve()
-    const self = choice('Self (manual)')!
-    expect(self.getAttribute('aria-pressed')).toBe('true')
-    expect(self.textContent).toMatch(/sending/i)
-    const back = document.querySelector('button.use-plan-btn') as HTMLButtonElement
-    expect(back.disabled).toBe(true)
-    back.click()
-
-    expect(box.mode, 'the box confirmed before the UI had anything to show').not.toBe(
-      'self_consumption'
-    )
-
-    await vi.waitFor(() => expect(box.mode).toBe('self_consumption'))
-    await vi.waitFor(() => expect(choice('Self (manual)')!.textContent).toMatch(/in use/i))
-    expect(back.disabled).toBe(false)
-  })
-
-  it('does not offer Use the plan to a viewer', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(MORNING)
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
-    const site = new SiteStore('test')
-    site.connect(
-      new LoopbackCarrier(
-        new SimBox({ now: () => MORNING, role: ROLE_VIEWER, mode: 'self_consumption' }),
-        { latencyMs: 0 }
-      )
-    )
-    render(Plan, { props: { site } })
-    await vi.waitFor(() => expect(choice('Self (manual)')).toBeTruthy(), { timeout: 2_000 })
-
-    expect(document.body.textContent).not.toMatch(/use the plan/i)
-    expect(choice('Self (manual)')!.disabled).toBe(true)
-    const allow = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Allow') as
-      | HTMLButtonElement
-      | undefined
-    expect(allow?.disabled).toBe(true)
+  it('links the price to the price page', async () => {
+    await mount()
+    await vi.waitFor(() => expect(q('plan-price')).not.toBeNull())
+    expect(q('plan-price')!.getAttribute('href')).toBe('#/price')
+    expect(q('plan-price')!.textContent).toMatch(/Electricity price\s*[\d.]+\s*öre\/kWh/)
   })
 })
 

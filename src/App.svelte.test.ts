@@ -194,7 +194,7 @@ describe('the public demo', () => {
     expect(globalThis.ftwSim, 'the public demo exposed the development control').toBeUndefined()
 
     ;(await screen.findByRole('button', { name: /^plan$/i })).click()
-    await screen.findByText(/How your home is run/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/^Mode$/, undefined, { timeout: 4_000 })
 
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
     await screen.findByText(/Longer periods/i, undefined, { timeout: 4_000 })
@@ -475,7 +475,7 @@ describe('signing out, from the phone', () => {
 
     main.scrollTop = 420
     ;(await screen.findByRole('button', { name: /^plan$/i })).click()
-    await screen.findByText(/How your home is run/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/^Mode$/, undefined, { timeout: 4_000 })
 
     ;(await screen.findByRole('button', { name: /^now$/i })).click()
     await vi.waitFor(() => expect(main.scrollTop).toBe(0), { timeout: 4_000 })
@@ -513,7 +513,7 @@ describe('tab transitions', () => {
     ;(await screen.findByRole('button', { name: /^plan$/i })).click()
     // Wait for the swap itself, not just the attribute: the outgoing panel
     // still carries the direction it arrived with.
-    await screen.findByText(/How your home is run/i, undefined, { timeout: 4_000 })
+    await screen.findByText(/^Mode$/, undefined, { timeout: 4_000 })
     expect(dir()).toBe('fwd')
 
     ;(await screen.findByRole('button', { name: /^history$/i })).click()
