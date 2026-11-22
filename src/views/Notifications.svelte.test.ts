@@ -131,7 +131,7 @@ describe('the notifications section', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(box.api.pushSubscriptions, 'the screen subscribed before anyone asked').toEqual([])
-    buttonSaying(/Turn on notifications/)!.click()
+    buttonSaying(/Allow notifications on this phone/)!.click()
     await vi.advanceTimersByTimeAsync(500)
 
     // The prompt ran, the subscription was made with the box's own key and
@@ -160,7 +160,7 @@ describe('the notifications section', () => {
 
     // And the section now offers what an enabled phone can do.
     expect(buttonSaying(/Send a test/)).toBeDefined()
-    expect(buttonSaying(/Turn off notifications/)).toBeDefined()
+    expect(buttonSaying(/Turn off on this phone/)).toBeDefined()
     expect(text()).toContain('When the car finishes charging')
     expect(text()).toContain('If a device goes quiet')
     expect(text()).toContain('If the house draws more than the fuse allows')
@@ -187,22 +187,60 @@ describe('the notifications section', () => {
     const { box, site } = open()
     render(Notifications, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
-    const boxes = [...document.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[]
-    // Seven opt-in kinds, and three the box seeds on: a newer FTW (fifth, in
-    // the catalogue's order) and the two FTW Cloud notices (last).
-    expect(boxes.length).toBe(10)
-    const seededOn = new Set([4, 8, 9])
-    expect(boxes.map((b, i) => b.checked === seededOn.has(i)).every(Boolean)).toBe(true)
-    boxes[0]!.click()
+    const kind = (type: string) =>
+      document.querySelector(`[data-testid="notify-${type}"] input`) as HTMLInputElement
+    const kinds = [...document.querySelectorAll('[data-testid^="notify-"]:not([data-testid="notify-box"]) input')] as HTMLInputElement[]
+    // Seven opt-in kinds, and three the box seeds on: a newer FTW and the two
+    // FTW Cloud notices.
+    expect(kinds.length).toBe(10)
+    const seededOn = ['update.available', 'cloud.granted', 'cloud.revoked']
+    expect(kinds.filter((b) => b.checked)).toEqual(seededOn.map(kind))
+    // The box's own switch is off, as the box seeds it, and the kinds wait
+    // on it, as on the iPhone.
+    const boxSwitch = document.querySelector('[data-testid="notify-box"] input') as HTMLInputElement
+    expect(boxSwitch.checked).toBe(false)
+    expect(kind('charging.connected').disabled).toBe(true)
+    boxSwitch.click()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(box.api.pushEnabled).toBe(true)
+
+    kind('charging.connected').click()
     await vi.advanceTimersByTimeAsync(1)
     expect(text()).toContain('Saving…')
-    boxes[1]!.click()
+    kind('charging.session_complete').click()
     await vi.advanceTimersByTimeAsync(500)
     expect(box.api.pushRules['charging.connected']).toBe(true)
     expect(box.api.pushRules['charging.session_complete']).toBe(true)
     expect(box.api.pushRules['charging.interrupted']).toBe(false)
     expect(buttonSaying(/^\s*Save\s*$/)).toBeUndefined()
     expect(text()).toContain('Saved')
+
+    // Off for the whole home, and the kinds keep what they were.
+    boxSwitch.click()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(box.api.pushEnabled).toBe(false)
+    expect(box.api.pushRules['charging.connected']).toBe(true)
+    expect(kind('charging.connected').disabled).toBe(true)
+  })
+
+  it('groups the switches as the iPhone does, under the box’s own', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    installPush({ subscribed: true })
+    const { site } = open()
+    render(Notifications, { props: { site } })
+    await vi.advanceTimersByTimeAsync(500)
+
+    const headings = [...document.querySelectorAll('h2')].map((h) => h.textContent)
+    expect(headings.slice(0, 3)).toEqual(['The car', 'The box and its devices', 'Access'])
+    const group = (title: string) =>
+      [...document.querySelectorAll('section')].find((g) => g.querySelector('h2')?.textContent === title)
+    expect(group('The car')?.textContent).toContain('When the car is plugged in')
+    expect(group('The box and its devices')?.textContent).toContain('If a device goes quiet')
+    // The relay's own, always on while this phone is subscribed.
+    expect(group('The box and its devices')?.textContent).toContain('If your box goes out of reach')
+    expect(group('Access')?.textContent).toContain('When FTW Cloud is turned on')
+    expect(text()).toContain('Notifications from your box')
   })
 
   it('asks the box to send a test through the whole pipe', async () => {
@@ -229,16 +267,16 @@ describe('the notifications section', () => {
 
     render(Notifications, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
-    buttonSaying(/Turn on notifications/)!.click()
+    buttonSaying(/Allow notifications on this phone/)!.click()
     await vi.advanceTimersByTimeAsync(500)
     expect(box.api.pushSubscriptions).toHaveLength(1)
 
-    buttonSaying(/Turn off notifications/)!.click()
+    buttonSaying(/Turn off on this phone/)!.click()
     await vi.advanceTimersByTimeAsync(500)
 
     expect(box.api.pushSubscriptions, 'the box kept sending to a phone that left').toEqual([])
     expect(push.subscribed(), 'the browser kept a subscription nothing feeds').toBe(false)
-    expect(buttonSaying(/Turn on notifications/)).toBeDefined()
+    expect(buttonSaying(/Allow notifications on this phone/)).toBeDefined()
   })
 
   it('tells a phone that cannot do push what to do, and draws nothing else', async () => {
@@ -265,7 +303,7 @@ describe('the notifications section', () => {
     render(Notifications, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
 
-    expect(text()).toMatch(/turned on by this home's owner/i)
+    expect(text()).toMatch(/chosen by this home's owner/i)
     expect(document.querySelectorAll('button')).toHaveLength(0)
   })
 
@@ -315,7 +353,7 @@ describe('the notifications section', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(text()).toContain("Your box doesn't have that yet")
-    expect(buttonSaying(/Turn on notifications/), 'offered a flow the box will refuse').toBeUndefined()
+    expect(buttonSaying(/Allow notifications on this phone/), 'offered a flow the box will refuse').toBeUndefined()
   })
 
   it('says how to undo a denial, in the app’s voice', async () => {
@@ -326,7 +364,7 @@ describe('the notifications section', () => {
 
     render(Notifications, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
-    buttonSaying(/Turn on notifications/)!.click()
+    buttonSaying(/Allow notifications on this phone/)!.click()
     await vi.advanceTimersByTimeAsync(500)
 
     expect(text()).toMatch(/browser's settings/i)

@@ -419,10 +419,10 @@
     window.addEventListener('online', onOnline)
     window.addEventListener('pageshow', onPageShow)
     const unlisten = router.listen()
-    // A tap on "A newer FTW is ready" while the app is open: the Box screen,
-    // at the box's version. The Box view scrolls there itself.
+    // A tap on "A newer FTW is ready" while the app is open: Settings, at the
+    // box's version.
     const onWorkerMessage = (e: MessageEvent) => {
-      if (e.data?.type === 'ftw-open-version') location.hash = '#/home?version'
+      if (e.data?.type === 'ftw-open-version') location.hash = '#/settings/version'
     }
     navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
     const nav = navigator as Navigator & { standalone?: boolean }
@@ -755,7 +755,8 @@
       {/if}
     {/if}
     </div>
-    <SourceNotice />
+    <!-- Settings › About holds the licences once a home is open. -->
+    {#if needsPairing || pairingFragment || recovering}<SourceNotice />{/if}
   </main>
 
   <!-- Four screens, so four buttons. The hash already works and the back
@@ -804,8 +805,8 @@
         onpointerdown={() => void loadView('home')}
         onclick={() => go('home')}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.3 2.8a1.1 1.1 0 0 1 1.4 0l8.4 7.1c.5.4.2 1.2-.5 1.2H19v8.4c0 .8-.7 1.5-1.5 1.5H15v-5.2c0-.6-.4-1-1-1h-4c-.6 0-1 .4-1 1V21H6.5C5.7 21 5 20.3 5 19.5v-8.4H3.4c-.7 0-1-.8-.5-1.2l8.4-7.1Z" /></svg>
-        <span>Home</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10.16 4.32 10.21 1.75h3.58l.05 2.57 2.29.94 1.85-1.77 2.53 2.53-1.77 1.85.94 2.29 2.57.05v3.58l-2.57.05-.94 2.29 1.77 1.85-2.53 2.53-1.85-1.77-2.29.94-.05 2.57h-3.58l-.05-2.57-2.29-.94-1.85 1.77-2.53-2.53 1.77-1.85-.94-2.29-2.57-.05v-3.58l2.57-.05.94-2.29-1.77-1.85 2.53-2.53 1.85 1.77ZM15.3 12a3.3 3.3 0 1 0-6.6 0 3.3 3.3 0 0 0 6.6 0Z" /></svg>
+        <span>Settings</span>
       </button>
     </nav>
   {/if}

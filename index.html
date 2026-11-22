@@ -39,13 +39,14 @@
     <script>
       ;(() => {
         try {
+          // Dark unless someone picked light or the device's own setting
+          // (Settings › Appearance; src/lib/ui/appearance.ts holds the rule).
           const stored = localStorage.getItem('ftw.theme')
           const theme =
-            stored === 'light' || stored === 'dark'
-              ? stored
-              : matchMedia('(prefers-color-scheme: light)').matches
-                ? 'light'
-                : 'dark'
+            stored === 'light' ||
+            (stored === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
+              ? 'light'
+              : 'dark'
           document.documentElement.dataset.theme = theme
         } catch {
           /* Private mode or blocked storage: the dark default already applies. */

@@ -5,8 +5,8 @@
  * edit rather than a sweep.
  *
  * Theme switching: <html> carries data-theme="dark" or "light". Absence is
- * treated as dark. The runtime reads the stored preference first and falls
- * back to prefers-color-scheme.
+ * treated as dark. The runtime shows dark unless the stored choice is light,
+ * or is to match the device (src/lib/ui/appearance.ts).
  *
  * These values are shared with FTW's on-box UI (forty-two-watts/web/
  * components/theme.css). Keep them in step: a user running both surfaces

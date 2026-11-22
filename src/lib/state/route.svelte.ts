@@ -20,11 +20,16 @@ export function routeIndex(route: Route): number {
   return ROUTES.indexOf(route)
 }
 
+/** The address of the fourth tab. Its route keeps the iPhone's own name for
+ * it, `home`; what it shows and says is Settings. */
+const SETTINGS = 'settings'
+
 function fromHash(hash: string): Route {
-  const name = hash.replace(/^#\/?/, '').split('?')[0]
-  // The fourth tab was Box until the app took the iPhone's four tabs; a
-  // link or bookmark to it still lands there.
-  if (name === 'box') return 'home'
+  // The first segment names the tab: #/settings/notifications is Settings.
+  const name = hash.replace(/^#\/?/, '').split(/[?/]/)[0]
+  // The fourth tab was Box, then Home; a link or bookmark to either still
+  // lands there.
+  if (name === SETTINGS || name === 'box') return 'home'
   return ROUTES.find((r) => r === name) ?? 'now'
 }
 
@@ -47,7 +52,7 @@ export class Router {
   go(route: Route): void {
     // Through the hash rather than straight to the field, so the back button
     // and a shared link both land where the user expects.
-    location.hash = route === 'now' ? '' : `#/${route}`
+    location.hash = route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
     this.current = route
   }
 }

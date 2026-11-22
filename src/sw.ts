@@ -134,7 +134,7 @@ sw.addEventListener('push', (event) => {
       if (typeof payload.kind === 'string' && payload.kind.startsWith('charging.')) {
         loadpointId = chargerId(payload.loadpoint_id)
       }
-      // A newer FTW: the tap opens the version on the Box screen, where its
+      // A newer FTW: the tap opens the version in Settings, where its
       // owner can update. A fixed place, never a URL from the push.
       version = payload.kind === 'update.available'
     }
@@ -165,8 +165,8 @@ sw.addEventListener('notificationclick', (event) => {
   )
 })
 
-/** The Box screen, scrolled to the box's version. */
-const VERSION_HASH_URL = '/#/home?version'
+/** Settings, at the box's version. */
+const VERSION_HASH_URL = '/#/settings/version'
 
 function chargerId(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined

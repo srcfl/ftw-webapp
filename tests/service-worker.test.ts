@@ -287,7 +287,7 @@ describe('charging notifications open the right charger', () => {
     const worker = await activate('charging')
     await worker.push(JSON.stringify({ title: 'A newer FTW is ready', body: 'v0.165.0 is ready.', kind: 'update.available' }))
     expect(await worker.clickNotification(worker.notificationData[0])).toBe(true)
-    expect(worker.opened).toEqual(['/#/home?version'])
+    expect(worker.opened).toEqual(['/#/settings/version'])
 
     const warm = await activate('charging')
     const postMessage = vi.fn(), focus = vi.fn(async () => {})

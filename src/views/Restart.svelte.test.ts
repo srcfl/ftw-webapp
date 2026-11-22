@@ -60,7 +60,7 @@ describe('restart, from the phone', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(box.api.restarts, 'drew a control that fired on sight').toBe(0)
-    buttonSaying(/Restart this box/)!.click()
+    buttonSaying(/Restart the box/)!.click()
     await vi.advanceTimersByTimeAsync(10)
 
     expect(box.api.restarts, 'the confirm itself restarted the box').toBe(0)
@@ -82,13 +82,13 @@ describe('restart, from the phone', () => {
 
     render(Restart, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
-    buttonSaying(/Restart this box/)!.click()
+    buttonSaying(/Restart the box/)!.click()
     await vi.advanceTimersByTimeAsync(10)
     buttonSaying(/Cancel/)!.click()
     await vi.advanceTimersByTimeAsync(10)
 
     expect(box.api.restarts).toBe(0)
-    expect(buttonSaying(/Restart this box/)).toBeDefined()
+    expect(buttonSaying(/Restart the box/)).toBeDefined()
   })
 
   it('shows a viewer nothing, not a button their box would refuse', async () => {
