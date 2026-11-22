@@ -15,7 +15,7 @@
   import { portal } from '$lib/ui/portal'
   import { formatPower } from '$lib/format/power'
   import { FID } from '$lib/format/explanation'
-  import { planetColor, type FlowColorRole } from '$lib/state/flow'
+  import { fuseView, planetColor, type FlowColorRole, type FuseView } from '$lib/state/flow'
   import { controlRows } from '$lib/format/control-feedback.js'
   import type { SiteStore } from '$lib/state/site.svelte'
 
@@ -121,6 +121,35 @@
     })
   })
 
+  // The grid's phases against the main fuse, from the box page's own
+  // snapshot, read only while the grid's sheet is open. The iPhone's grid
+  // node keeps them here, one tap from Now. A box that reports no phase
+  // currents shows none: an estimate is not a reading.
+  let fuse = $state.raw<FuseView | null>(null)
+  let fuseFresh = $state(false)
+  $effect(() => {
+    if (role !== 'grid') return
+    const s = untrack(() => site)
+    let stop: (() => void) | undefined
+    let cancelled = false
+    void import('$lib/state/now-status').then((m) => {
+      if (cancelled) return
+      stop = m.watchStatus(s, (snap) => {
+        if (snap.status) fuse = fuseView(snap.status)
+        fuseFresh = snap.fresh
+      })
+    })
+    return () => {
+      cancelled = true
+      stop?.()
+    }
+  })
+  const phases = $derived(fuse && fuse.phases.length > 0 ? fuse.phases : null)
+  /** While the phases are not live the row keeps its room and shows no number. */
+  const phasesLive = $derived(fuseFresh && live)
+  /** The phase nearest the fuse, the first of equals, while live. */
+  const nearest = $derived(phases && phasesLive ? phases.reduce((b, p, i) => (p.pct > phases[b]!.pct ? i : b), 0) : -1)
+
   let sheetEl = $state<HTMLElement | null>(null)
   $effect(() => {
     sheetEl?.focus({ preventScroll: true })
@@ -168,6 +197,24 @@
         <LiveChart value={plotValue} {tick} signed={spec.signed} {color} {live} {seed} />
       </div>
       <p class="axis">last two minutes</p>
+    {/if}
+    {#if phases && fuse}
+      <section class="phases" aria-label="Phases against the fuse">
+        <p class="kicker">PHASES · FUSE {Math.round(fuse.maxAmps)} A</p>
+        <div class="meters">
+          {#each phases as phase, i (phase.label)}
+            <div class="phase" class:nearest={i === nearest}>
+              <p><span class="name">{phase.label}</span> <span class="amps">{phasesLive ? `${Math.abs(phase.amps).toFixed(1)} A` : '—'}</span></p>
+              <!-- A cell for each tenth of the fuse. -->
+              <div class="cells" class:live={phasesLive} aria-hidden="true">
+                {#each { length: 10 } as _, c (c)}
+                  <span class:lit={c < Math.round(phase.pct / 10)}></span>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </section>
     {/if}
     {#if hasFeedback && Journal}<Journal {site} />{/if}
   </div>
@@ -274,5 +321,78 @@
   .note {
     color: var(--fg-dim);
     font-size: 14px;
+  }
+
+  .phases {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: var(--space-4);
+  }
+
+  .kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    color: var(--fg-muted);
+  }
+
+  .meters {
+    display: flex;
+    gap: var(--space-4);
+  }
+
+  .phase {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .phase p {
+    white-space: nowrap;
+  }
+
+  .name {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--fg-dim);
+  }
+
+  .amps {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  .nearest .name {
+    font-weight: 700;
+    color: var(--fg);
+  }
+
+  .nearest .amps {
+    font-weight: 600;
+  }
+
+  .cells {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 1.2px;
+    max-width: 96px;
+    height: 4px;
+  }
+
+  .cells span {
+    border-radius: 0.75px;
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
+  }
+
+  .cells span.lit {
+    background: var(--fg-muted);
+  }
+
+  .cells.live span.lit {
+    background: var(--energy-import);
   }
 </style>
