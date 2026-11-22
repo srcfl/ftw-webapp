@@ -108,7 +108,7 @@ describe('the strip', () => {
     await tick()
     expect(q('.plot a.open'), 'a tap off the passes opened something').toBeNull()
     expect(q('.head a.price')!.getAttribute('href')).toBe('#/price')
-    expect(q('.head a.price')!.getAttribute('aria-label')).toMatch(/Opens the prices\./)
+    expect(q('.head a.price')!.getAttribute('aria-label')).toMatch(/Opens the price\./)
     const labels = [...document.querySelectorAll('svg text')].map((t) => t.textContent)
     expect(labels).toEqual(expect.arrayContaining(['0\u00A0%', '100\u00A0%']))
     expect(document.querySelectorAll('svg path[stroke-width="1.75"]').length).toBeGreaterThan(0)
