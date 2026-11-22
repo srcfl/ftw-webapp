@@ -53,7 +53,7 @@ import {
   CMD_CONFIRM_TIMEOUT_MS,
 } from './messages'
 import { ROLE_SCOPES } from './contract'
-import type { Carrier } from '$lib/carrier/carrier'
+import { BUSY_REASON, type Carrier } from '$lib/carrier/carrier'
 import type { CarrierState, Fid, Source, SourceState } from './types'
 import { linkCounters, markLinkPhase } from '$lib/perf/link'
 
@@ -115,6 +115,12 @@ export interface SessionState {
    * same reason freshness needs two fields rather than one.
    */
   heardFromBox: boolean
+  /**
+   * The carrier last closed because the relay serves as many phones for this
+   * home as it can (close 4429). Not a fault, and not this phone's to fix;
+   * cleared when a carrier opens.
+   */
+  busy: boolean
   box: HelloOk['box'] | null
   /** Box uptime at the last frame. All ages are deltas against this. */
   uptimeMs: number
@@ -155,6 +161,7 @@ const EMPTY: SessionState = {
   role: ROLE_OWNER,
   scopes: new Set(ROLE_SCOPES[ROLE_OWNER] ?? []),
   heardFromBox: false,
+  busy: false,
   box: null,
   uptimeMs: 0,
   controlRev: 0,
@@ -454,12 +461,12 @@ export class Session {
       carrier.onFrame((bytes) => this.#onFrame(bytes)),
       carrier.onStatus((status) => {
         if (status.phase === 'open') {
-          this.#patch({ phase: 'handshaking', carrier: carrier.kind })
+          this.#patch({ phase: 'handshaking', carrier: carrier.kind, busy: false })
           this.#sendHello()
         } else if (status.phase === 'closed') {
           // Losing the carrier does not clear the readings. They are still
           // true, just older — and the status line says so.
-          this.#patch({ phase: 'failed', carrier: 'none' })
+          this.#patch({ phase: 'failed', carrier: 'none', busy: status.reason === BUSY_REASON })
           // A box that cannot be reached is not one to ask how far along it
           // is. The reopen above sends a fresh hello anyway.
           clearTimeout(this.#bootRetry)
@@ -477,7 +484,7 @@ export class Session {
     )
 
     if (carrier.status.phase === 'open') {
-      this.#patch({ phase: 'handshaking', carrier: carrier.kind })
+      this.#patch({ phase: 'handshaking', carrier: carrier.kind, busy: false })
       this.#sendHello()
     }
   }

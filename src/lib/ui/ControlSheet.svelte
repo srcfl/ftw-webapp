@@ -61,6 +61,7 @@
           phase: site.session.phase,
           waitMs: site.connectionWaitMs,
           noCarrier: connectHelp !== null,
+          busy: site.session.busy,
           lastReadingMs: site.lastFrameAtMs ?? site.cachedAtMs,
           zone,
         })

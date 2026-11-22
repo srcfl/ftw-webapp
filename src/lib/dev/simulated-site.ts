@@ -24,9 +24,10 @@ export interface SimHandle {
    * The failure state that cannot be reached with a fault switch: the box is
    * fine, the connection is not. Everything asked for rather than streamed —
    * the plan, a history window, the price day — fails the moment this is
-   * called, and healing is what happens on the way back.
+   * called, and healing is what happens on the way back. `drop('relay is
+   * busy')` closes it as a full relay does.
    */
-  drop: () => void
+  drop: (reason?: string) => void
   restore: () => void
 }
 
@@ -61,7 +62,7 @@ export function attachSimulatedSite(store: SiteStore): SimHandle {
     fault: (patch) => {
       box.faults = { ...box.faults, ...patch }
     },
-    drop: () => carrier.drop('dropped from the console'),
+    drop: (reason = 'dropped from the console') => carrier.drop(reason),
     restore: () => carrier.restore(),
   }
 

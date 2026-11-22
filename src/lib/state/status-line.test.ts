@@ -177,6 +177,7 @@ function site(over: Omit<Partial<SiteView>, 'session'> & { session?: Partial<Sit
       modes: [{ key: 'planner_passive_arbitrage', label: 'Plan', tooltip: '', tier: 'primary' }, { key: 'idle', label: 'Idle', tooltip: '', tier: 'primary' }],
       box: { id: 'box', build: 'v1', tz: 'UTC' },
       heardFromBox: true,
+      busy: false,
       ...session,
     },
   }
@@ -210,6 +211,20 @@ describe('the status line against a home', () => {
     expect(from({ ...waiting, connectionWaitMs: 21_000 })).toBe("AS OF 10:00 · CAN'T REACH THE BOX ›")
     expect(from(waiting, { ...phone, noCarrier: true })).toBe("AS OF 10:00 · CAN'T REACH THE BOX ›")
     expect(from(waiting, { ...phone, noCarrier: true, online: false })).toBe('AS OF 10:00 · PHONE OFFLINE')
+  })
+
+  /* The relay closes with 4429 when this home already has as many phones
+   * watching as it serves. The phone keeps trying, and the line says why
+   * nothing arrives for as long as it lasts, never that the box is gone. */
+  it('says FTW is busy while a full relay turns this phone away', () => {
+    const cached = { carrier: 'none' as const, srcState: 'stale' as const, ageMs: 30_000, lastFrameAtMs: null, cachedAtMs: T }
+    const turnedAway = site({ ...cached, connectionWaitMs: 5_000, session: { phase: 'failed', busy: true } })
+    expect(from(turnedAway)).toBe('AS OF 10:00 · FTW BUSY')
+    expect(from({ ...turnedAway, connectionWaitMs: 60_000 })).toBe('AS OF 10:00 · FTW BUSY')
+    // A carrier up again is the end of it, whatever the flag still says.
+    expect(from(site({ session: { busy: true } }))).toBe('LIVE · FTW IN CONTROL')
+    // With no carrier to try, the phone is not being turned away.
+    expect(from(turnedAway, { ...phone, noCarrier: true })).toBe("AS OF 10:00 · CAN'T REACH THE BOX ›")
   })
 
   it('says the box is starting, and access ended', () => {
