@@ -7,7 +7,7 @@
  * See docs/protocol.md.
  */
 
-/** How frames are reaching us. Orthogonal to SourceState — see FreshnessBand. */
+/** How frames are reaching us. Orthogonal to SourceState — see state/status-line. */
 export type CarrierState = 'webrtc' | 'relay' | 'tunnel' | 'cloud' | 'cache' | 'none'
 
 /** Whether a box-side source is answering. Orthogonal to CarrierState. */

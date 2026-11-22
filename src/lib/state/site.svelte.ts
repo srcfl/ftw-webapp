@@ -14,7 +14,7 @@
 import { Session, type SessionState, type ApiResponse } from '$lib/protocol/session'
 import type { Fid } from '$lib/protocol/types'
 import type { Plan, PriceQuery, Prices, CmdResult, Guard, ApiReq, Role } from '$lib/protocol/messages'
-import { OP_SITE_TIME_ZONE_PROPOSE, ROLE_OWNER } from '$lib/protocol/messages'
+import { OP_SET_MODE, OP_SITE_TIME_ZONE_PROPOSE, ROLE_OWNER } from '$lib/protocol/messages'
 import { deviceTimeZone, timeZoneToOffer } from './time-zone-offer'
 import type { HistQuery, HistChunk, HistEnd } from '$lib/protocol/messages'
 import type { Carrier } from '$lib/carrier/carrier'
@@ -28,10 +28,11 @@ import {
   SnapshotWriter,
 } from '$lib/store/snapshot'
 import { requestPersistence } from '$lib/store/db'
+import { RECEIPT_SHOWN_MS, type Receipt } from './status-line'
 import { markLinkPhase } from '$lib/perf/link'
 
 /**
- * Fields the Now view draws. Their sources drive the freshness band.
+ * Fields the Now view draws. Their sources drive the status line.
  *
  * Field ids, not source ids. A source id is the box's name for one of its own
  * drivers — `sungrow`, `easee` — and it comes from the configuration of the
@@ -128,6 +129,16 @@ export class SiteStore {
 
   /** Import ceiling the optimiser defends. Comes from the box once wired. */
   ceilingW = $state<number | null>(null)
+
+  /**
+   * How far the box has confirmed the last mode change, from any screen:
+   * the status line shows it in place of who controls the home, and lets go
+   * RECEIPT_SHOWN_MS after the box answered. Null when there is none.
+   */
+  modeReceipt = $state<Receipt | null>(null)
+  #receiptTimer: ReturnType<typeof setTimeout> | null = null
+  /** The change the receipt belongs to. */
+  #receiptOwner: symbol | null = null
 
   constructor(build: string) {
     this.#session = new Session({ build })
@@ -353,7 +364,35 @@ export class SiteStore {
    * has to be able to give, not an error to swallow.
    */
   command(op: string, args: Record<string, unknown>, guards: Guard[] = []): Promise<CmdResult> {
-    return this.#session.command(op, args, guards).promise
+    if (op !== OP_SET_MODE) return this.#session.command(op, args, guards).promise
+    // A newer change replaces the receipt of an older one, which then says
+    // nothing more.
+    if (this.#receiptTimer) clearTimeout(this.#receiptTimer)
+    const mine = Symbol()
+    this.#receiptOwner = mine
+    const step = (r: Receipt) => {
+      if (this.#receiptOwner === mine) this.modeReceipt = r
+    }
+    step('sent')
+    const promise = this.#session.command(op, args, guards, () => step('accepted')).promise
+    const settle = (r: Receipt | null) => {
+      if (this.#receiptOwner !== mine) return
+      this.modeReceipt = r
+      this.#receiptTimer = setTimeout(() => {
+        if (this.#receiptOwner === mine) this.modeReceipt = null
+      }, RECEIPT_SHOWN_MS)
+    }
+    promise.then(
+      (result) =>
+        settle(
+          result.state === 'applied' ? 'confirmed'
+          : result.state === 'unconfirmed' ? 'unconfirmed'
+          : result.state === 'superseded' ? null
+          : 'refused'
+        ),
+      () => settle('refused')
+    )
+    return promise
   }
 
   /**
@@ -624,6 +663,7 @@ export class SiteStore {
       clearInterval(this.#ticker)
       this.#ticker = null
     }
+    if (this.#receiptTimer) clearTimeout(this.#receiptTimer)
     this.#writer.stop()
     this.#unsub?.()
     this.#unsub = null

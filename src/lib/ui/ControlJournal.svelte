@@ -50,7 +50,7 @@
           <button class="more" onclick={() => (all = true)}>Show {entries.length - shown.length} more</button>
         {/if}
       {/if}
-      <p class="foot">From your box’s record of the last 24 hours.{cut ? ' Only the newest are shown.' : ''}</p>
+      <p class="foot">{cut ? 'The last 24 hours, newest only.' : 'The last 24 hours.'}</p>
     {/if}
   </section>
 {/if}

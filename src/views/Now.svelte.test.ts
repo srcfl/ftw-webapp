@@ -222,7 +222,6 @@ describe('the Now screen', () => {
     expect(ringEl()!.dataset.live, 'fresh telemetry should keep moving').toBe('true')
     expect(marked(), 'a stale snapshot still drew the ring').toBe(false)
     expect(fromSnapshot(), 'a stale snapshot still drew the ring').toBe(false)
-    expect(document.body.textContent).toContain('Device details are out of date. Showing live totals.')
     expect(document.querySelector('.card.fuse')?.textContent).not.toContain('Live safety')
     expect(document.querySelector('.card.fuse time')?.getAttribute('datetime')).toBeTruthy()
     expect(document.querySelector('#today-title')?.textContent).toBe('Last totals')
@@ -235,7 +234,6 @@ describe('the Now screen', () => {
     expect(ringEl()!.dataset.live).toBe('true')
     expect(marked(), 'the recovered snapshot did not reach the ring').toBe(true)
     expect(fromSnapshot()).toBe(true)
-    expect(document.body.textContent).not.toContain('Device details are out of date')
     expect(document.querySelector('.card.fuse')?.textContent).toContain('Live safety')
     expect(document.querySelector('#today-title')?.textContent).toBe('Today')
     view.unmount()
@@ -267,5 +265,46 @@ describe('the Now screen', () => {
     expect(chart, 'the compact price chart never mounted').not.toBeNull()
     expect(chart!.hasAttribute('fed'), 'the chart fetched /api/prices on this origin').toBe(true)
     expect(chart!.hasAttribute('compact')).toBe(true)
+  })
+
+  it('puts the car under the ring, with its goal and a level FTW only estimates', async () => {
+    // The simulated car is plugged in from 17:00 to 07:00 UTC.
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.UTC(2026, 6, 15, 20, 0, 0))
+    const box = new SimBox({ now: () => Date.now() })
+    const site = new SiteStore('test')
+    site.connect(new LoopbackCarrier(box, { latencyMs: 0 }))
+    render(Now, { props: { site, active: true } })
+
+    const row = () => document.querySelector<HTMLButtonElement>('button.car')
+    for (let i = 0; i < 300 && !/estimated/.test(row()?.textContent ?? ''); i++) {
+      box.tick(20)
+      await vi.advanceTimersByTimeAsync(20)
+    }
+    const text = row()?.textContent?.replace(/\s+/g, ' ') ?? ''
+    expect(text).toMatch(/^ ?Car · \d+ % by \d\d:\d\d /)
+    expect(text).toMatch(/≈ \d+ % · estimated/)
+    // Facts, not a sentence: no headline over the ring, no card above it.
+    expect(document.querySelector('.headline')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Car connected|Check charging/)
+    site.destroy()
+  })
+
+  it('says nothing has come yet, and offers to try again and the way back', async () => {
+    const site = new SiteStore('test')
+    const retry = vi.fn()
+    const wayBack = vi.fn()
+    render(Now, { props: { site, active: true, retry, wayBack } })
+    const text = (document.body.textContent ?? '').replace(/\s+/g, ' ')
+    expect(text).toContain('Nothing from your box yet')
+    expect(text).toContain('This phone keeps trying on its own.')
+    const button = (name: RegExp) => [...document.querySelectorAll('button')].find((b) => name.test(b.textContent ?? ''))!
+    button(/^Try again$/).click()
+    expect(retry).toHaveBeenCalledOnce()
+    button(/won't let this phone in/).click()
+    expect(wayBack).toHaveBeenCalledOnce()
+    // No em dashes and no house: the iPhone's words.
+    expect(text).not.toMatch(/—|\bhouse\b/)
+    site.destroy()
   })
 })

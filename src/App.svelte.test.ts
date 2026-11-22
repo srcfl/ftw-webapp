@@ -118,10 +118,14 @@ function stubStorage(): Storage {
   }
 }
 
+/** The status line under the bar's title, by what it says. */
+const statusLine = (said: RegExp) => screen.queryByRole('button', { name: said })
+const LIVE_LINE = /^Status: LIVE · /
+
 /** Paint the house, then wait until it is actually streaming. */
 async function houseOnScreen() {
   render(App)
-  await screen.findByText(/Live via encrypted relay/i, undefined, { timeout: 4_000 })
+  await screen.findByRole('button', { name: LIVE_LINE }, { timeout: 4_000 })
 }
 
 /** Open the one screen that can leave, and answer the question it asks. */
@@ -183,7 +187,7 @@ describe('the public demo', () => {
     render(App)
     ;(await screen.findByRole('button', { name: /try the live demo/i }, { timeout: 4_000 })).click()
 
-    await screen.findByText(/Live demo · simulated home/i, undefined, { timeout: 4_000 })
+    await screen.findByRole('button', { name: /^Status: DEMO · SIMULATED HOME$/ }, { timeout: 4_000 })
     expect(screen.getAllByRole('button', { name: /^(now|plan|history|home)$/i })).toHaveLength(4)
     expect(localStorage.getItem('ftw.site')).toBeNull()
     expect(globalThis.ftwSim, 'the public demo exposed the development control').toBeUndefined()
@@ -199,7 +203,7 @@ describe('the public demo', () => {
     expect(screen.queryByRole('button', { name: /^sign out$/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /turn on notifications/i })).toBeNull()
 
-    ;(await screen.findByRole('button', { name: /^exit demo$/i })).click()
+    ;(await screen.findByRole('button', { name: /^exit demo and connect your box$/i })).click()
     await screen.findByRole('heading', { name: /connect ftw/i }, { timeout: 4_000 })
 
     const database = await db()
@@ -373,10 +377,10 @@ describe('signing out, from the phone', () => {
     // nothing is feeding — "still works" would be a promise the app breaks as
     // it makes it. The home is picked up again from scratch: the band drops
     // its claim to be live, and earns it back a moment later.
-    await vi.waitFor(() => expect(screen.queryByText(/Live via encrypted relay/i)).toBeNull(), {
+    await vi.waitFor(() => expect(statusLine(LIVE_LINE)).toBeNull(), {
       timeout: 4_000,
     })
-    await screen.findByText(/Live via encrypted relay/i, undefined, { timeout: 4_000 })
+    await screen.findByRole('button', { name: LIVE_LINE }, { timeout: 4_000 })
     expect(localStorage.getItem('ftw.site'), 'the launch pointer went with the home').toBe(SITE_ID)
   })
 
@@ -622,7 +626,7 @@ describe('a paired phone that cannot reach its box', () => {
     const said = () => (document.body.textContent ?? '').replace(/\s+/g, ' ')
     await vi.waitFor(() => expect(said()).toMatch(/Nothing from your box yet/i), { timeout: 4_000 })
     expect(said()).toMatch(/keeps trying on its own/i)
-    expect(screen.queryByText(/Live via encrypted relay/i)).toBeNull()
+    expect(statusLine(LIVE_LINE)).toBeNull()
   })
 })
 
@@ -768,7 +772,7 @@ describe('the way back, for a phone that cannot get in', () => {
     await screen.findByRole('button', { name: /^home$/i }, { timeout: 4_000 })
     await vi.waitFor(() => expect(said()).toMatch(/no key for that home/i), { timeout: 4_000 })
 
-    await takeTheWayBack(/get this phone back in/i)
+    await takeTheWayBack(/won't let this phone in/i)
 
     // The two ways that work with no key: a new QR from the box dashboard and the
     // sealed copy a passkey opens.
@@ -780,18 +784,18 @@ describe('the way back, for a phone that cannot get in', () => {
     // "Reaching your box" is true for the first second of every launch, which
     // is why it is the opening line. It is not true when no carrier could be
     // built at all: nothing is in flight, nothing is retrying, and the screen
-    // under the band says as much. Two sentences, one screen, one of them a
+    // under the line says as much. Two sentences, one screen, one of them a
     // lie is the fault this whole block is about, one element higher.
     await homeOnDisk({ key: false })
     render(App)
     await vi.waitFor(() => expect(said()).toMatch(/no key for that home/i), { timeout: 4_000 })
 
-    const band = await screen.findByRole('status')
-    await vi.waitFor(() => expect(band.textContent).toMatch(/Can't reach your box/i), {
+    const line = await screen.findByRole('button', { name: /^Status: / })
+    await vi.waitFor(() => expect(line.getAttribute('aria-label')).toMatch(/CAN'T REACH THE BOX/), {
       timeout: 4_000,
     })
-    expect(band.textContent, 'the band claimed to be reaching a box it has no key for').not.toMatch(
-      /Reaching your box/i
+    expect(line.getAttribute('aria-label'), 'the line claimed to be reaching a box it has no key for').not.toMatch(
+      /CONNECTING/
     )
   })
 
@@ -802,7 +806,7 @@ describe('the way back, for a phone that cannot get in', () => {
     await homeOnDisk({ key: false })
     render(App)
     await vi.waitFor(() => expect(said()).toMatch(/no key for that home/i), { timeout: 4_000 })
-    await takeTheWayBack(/get this phone back in/i)
+    await takeTheWayBack(/won't let this phone in/i)
     await screen.findByRole('button', { name: /scan the pairing qr/i }, { timeout: 4_000 })
 
     expect(buttonSaying(/scan a new pairing qr/i)).toBeUndefined()
@@ -859,7 +863,7 @@ describe('the way back, for a phone that cannot get in', () => {
     await vi.waitFor(() => expect(said()).toMatch(/pair this home again/i), {
       timeout: 4_000,
     })
-    await takeTheWayBack(/get this phone back in/i)
+    await takeTheWayBack(/won't let this phone in/i)
     await screen.findByRole('button', { name: /scan the pairing qr/i }, { timeout: 4_000 })
 
     expect(
@@ -877,7 +881,7 @@ describe('the way back, for a phone that cannot get in', () => {
     await homeOnDisk({ key: false })
     render(App)
     await vi.waitFor(() => expect(said()).toMatch(/no key for that home/i), { timeout: 4_000 })
-    await takeTheWayBack(/get this phone back in/i)
+    await takeTheWayBack(/won't let this phone in/i)
     await screen.findByRole('button', { name: /scan the pairing qr/i }, { timeout: 4_000 })
 
     buttonSaying(/^\s*Not now\s*$/)!.click()
