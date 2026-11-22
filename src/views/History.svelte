@@ -17,7 +17,7 @@
   import { onDestroy, onMount, untrack, type Component } from 'svelte'
   import DaySpark from '$lib/ui/DaySpark.svelte'
   import NodeSymbol from '$lib/ui/NodeSymbol.svelte'
-  import LivePanel, { type LiveRole } from './LivePanel.svelte'
+  import { openNode as openNodePage } from '$lib/state/route.svelte'
   import LongerPeriods from './LongerPeriods.svelte'
   import Savings from './Savings.svelte'
   import { HistoryStore } from '$lib/state/history.svelte'
@@ -233,21 +233,13 @@
 
   // ---- What a tap opens ----------------------------------------------------
 
-  // Today's device sheet for now; a node's own day comes later.
-  const ROLE: Record<Exclude<DayNode, 'car'>, LiveRole> = {
-    solar: 'pv',
-    home: 'load',
-    battery: 'battery',
-    grid: 'grid',
-  }
-
-  let liveRole = $state<LiveRole | null>(null)
+  // Each row opens its node's page on today; the car keeps its sheet.
   let carOpen = $state(false)
   let EvPanel = $state<Component<{ site: SiteStore; onclose: () => void }> | null>(null)
 
   function openNode(node: DayNode): void {
     if (node !== 'car') {
-      liveRole = ROLE[node]
+      openNodePage(node)
       return
     }
     carOpen = true
@@ -374,10 +366,6 @@
     </details>
   </section>
 </div>
-
-{#if liveRole}
-  <LivePanel {site} role={liveRole} onclose={() => (liveRole = null)} />
-{/if}
 
 {#if carOpen && EvPanel}
   <EvPanel {site} onclose={() => (carOpen = false)} />

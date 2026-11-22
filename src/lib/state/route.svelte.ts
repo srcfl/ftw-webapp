@@ -33,20 +33,58 @@ function fromHash(hash: string): Route {
   return ROUTES.find((r) => r === name) ?? 'now'
 }
 
+/** A node's own page: its figure and its one timeline. The car has a page
+ *  of its own. */
+export type NodePage = 'solar' | 'home' | 'battery' | 'grid'
+
+const NODE_PAGES: readonly NodePage[] = ['solar', 'home', 'battery', 'grid']
+
+/** The node a `#/node/<name>` address opens, or null. */
+export function nodeFromHash(hash: string): NodePage | null {
+  const name = /^#\/node\/([a-z]+)/.exec(hash)?.[1]
+  return NODE_PAGES.find((n) => n === name) ?? null
+}
+
+/** Open a node's page over the tab on screen, as a step the back button
+ *  undoes. */
+export function openNode(node: NodePage): void {
+  location.hash = `#/node/${node}`
+}
+
 export class Router {
   current = $state<Route>('now')
+  /** A node's page over the current tab, or null. The tab stays the one it
+   *  was opened from. */
+  node = $state<NodePage | null>(null)
+  /** The page was opened from inside the app, so going back is a step back;
+   *  a link straight to it goes back to its tab instead. */
+  #nodeOpened = false
 
   constructor() {
-    if (typeof location !== 'undefined') this.current = fromHash(location.hash)
+    if (typeof location === 'undefined') return
+    this.node = nodeFromHash(location.hash)
+    this.current = this.node ? 'now' : fromHash(location.hash)
   }
 
   /** Returns a teardown, so a component can own the listener. */
   listen(): () => void {
     const onHashChange = () => {
-      this.current = fromHash(location.hash)
+      const node = nodeFromHash(location.hash)
+      if (node && !this.node) this.#nodeOpened = true
+      this.node = node
+      if (!node) {
+        this.#nodeOpened = false
+        this.current = fromHash(location.hash)
+      }
     }
     addEventListener('hashchange', onHashChange)
     return () => removeEventListener('hashchange', onHashChange)
+  }
+
+  /** Back from a node's page to where it was opened. */
+  leaveNode(): void {
+    if (this.#nodeOpened) history.back()
+    else location.replace(this.current === 'now' ? '#/' : `#/${this.current === 'home' ? SETTINGS : this.current}`)
   }
 
   go(route: Route): void {
@@ -54,5 +92,7 @@ export class Router {
     // and a shared link both land where the user expects.
     location.hash = route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
     this.current = route
+    // A tab tap leaves a node's page for that tab's top.
+    this.node = null
   }
 }

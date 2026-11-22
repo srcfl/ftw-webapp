@@ -148,7 +148,7 @@ describe('History, as the iPhone tells it', () => {
     expect(document.querySelector('.savings .readout')?.textContent).toMatch(/with no solar or battery/)
   })
 
-  it('opens today’s device sheet from a row', async () => {
+  it('opens the node’s own page from a row, and the car’s sheet from its row', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
     const { site } = connected()
@@ -157,7 +157,13 @@ describe('History, as the iPhone tells it', () => {
 
     ;(lineOf('Battery')!.closest('button') as HTMLButtonElement).click()
     await vi.advanceTimersByTimeAsync(20)
-    expect(document.querySelector('[role="dialog"][aria-label="Battery"]')).not.toBeNull()
+    expect(location.hash).toBe('#/node/battery')
+    ;(lineOf('Usage')!.closest('button') as HTMLButtonElement).click()
+    expect(location.hash).toBe('#/node/home')
+
+    // The car keeps its own way in.
+    ;(lineOf('Car')!.closest('button') as HTMLButtonElement).click()
+    expect(location.hash).toBe('#/node/home')
   })
 
   it('asks nothing while the panel is hidden', async () => {

@@ -15,6 +15,7 @@
   import Pair from '$views/Pair.svelte'
   import { SiteStore } from '$lib/state/site.svelte'
   import { Router, routeIndex, type Route } from '$lib/state/route.svelte'
+  import { NODE_TITLE } from '$lib/state/ring'
   import { checkForAppUpdate } from '$lib/pwa/service-worker.svelte'
 
   // Replaced wholesale when someone signs out. `$state.raw` rather than
@@ -163,6 +164,7 @@
   type HistoryViewComponent = (typeof import('$views/History.svelte'))['default']
   type BoxViewComponent = (typeof import('$views/Box.svelte'))['default']
   type DemoBoxViewComponent = (typeof import('$views/DemoBox.svelte'))['default']
+  type NodeViewComponent = (typeof import('$views/NodeView.svelte'))['default']
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
@@ -257,6 +259,23 @@
     void showRoute(route)
   })
 
+  // A node's page, over the tab it was opened from. Loaded when someone
+  // opens one; the tab under it keeps its scroll for the way back.
+  let NodeView = $state<NodeViewComponent | null>(null)
+  let nodeViewLoad: Promise<void> | null = null
+  let scrollUnderNode: number | null = null
+  function loadNodeView(): Promise<void> {
+    nodeViewLoad ??= import('$views/NodeView.svelte').then((m) => {
+      NodeView = m.default
+    })
+    return nodeViewLoad
+  }
+  $effect(() => {
+    if (router.node) void loadNodeView()
+  })
+  /** The tab stays on screen until the page that covers it has arrived. */
+  const nodeShown = $derived(router.node !== null && NodeView !== null)
+
   function go(route: Route): void {
     // Android ticks the tab switch; iOS Safari has no vibrate API and skips it.
     if ('vibrate' in navigator) navigator.vibrate?.(5)
@@ -271,6 +290,7 @@
 
   /** The bar's title: the home's name on Now, the tab's name elsewhere. */
   const barTitle = $derived.by(() => {
+    if (router.node) return NODE_TITLE[router.node]
     switch (displayedRoute ?? router.current) {
       case 'plan': return 'Plan ahead'
       case 'history': return 'History'
@@ -313,6 +333,23 @@
   let scrollPane: HTMLElement
   let pullSurface: HTMLElement
   let pullIndicator: HTMLElement
+
+  // The tab under a node's page keeps its scroll for the way back; the
+  // page opens at its top.
+  $effect.pre(() => {
+    const open = nodeShown
+    untrack(() => {
+      if (!scrollPane) return
+      if (open && scrollUnderNode === null) {
+        scrollUnderNode = scrollPane.scrollTop
+        void tick().then(() => scrollPane && (scrollPane.scrollTop = 0))
+      } else if (!open && scrollUnderNode !== null) {
+        const top = scrollUnderNode
+        scrollUnderNode = null
+        void tick().then(() => scrollPane && (scrollPane.scrollTop = top))
+      }
+    })
+  })
 
   /** Development starts on the simulator unless `?pairing` asks to review setup. */
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search) : null
@@ -440,7 +477,7 @@
       // chunks can now parse off-screen, so the first tab tap never waits on
       // an import even when it comes from the service worker cache.
       warmTimer = setTimeout(() => {
-        void Promise.all([loadView('history'), loadView('home')])
+        void Promise.all([loadView('history'), loadView('home'), loadNodeView()])
       }, 350)
     })
     // Not on the first-frame path. The gesture is installed from its cached
@@ -668,6 +705,7 @@
       {connectHelp}
       retry={() => void refreshCurrent()}
       wayBack={demoActive ? null : () => (recovering = true)}
+      back={router.node ? () => router.leaveNode() : null}
     />
   {/if}
 
@@ -708,10 +746,10 @@
            leave the shell with nothing to paint. Each tab also gets its own
            saved scroll position. A view that has never been requested is not
            built; `seen` pays that cost once and keeps its state after. -->
-      <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'now'}>
+      <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'now' || nodeShown}>
         <Now
           {site}
-          active={displayedRoute === 'now'}
+          active={displayedRoute === 'now' && !nodeShown}
           {connectHelp}
           wayBack={() => (recovering = true)}
           retry={() => void refreshCurrent()}
@@ -719,7 +757,7 @@
       </div>
 
       {#if seen.plan}
-        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'plan'}>
+        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'plan' || nodeShown}>
           <Plan {site} />
         </div>
       {/if}
@@ -727,9 +765,9 @@
       {#if seen.history}
         <!-- Loaded on demand: the chart, its canvas and the tile cache must
              not sit on the path to the first frame of the app. -->
-        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'history'}>
+        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'history' || nodeShown}>
           {#if HistoryView}
-            <HistoryView {site} active={displayedRoute === 'history'} />
+            <HistoryView {site} active={displayedRoute === 'history' && !nodeShown} />
           {:else if viewLoadError.history}
             <p class="load-note">
               This screen didn't load — it will try again next time you open the app.
@@ -741,7 +779,7 @@
       {#if seen.home}
         <!-- Opened by hand a handful of times in the life of an install, so it
              is loaded when someone asks for it and never before. -->
-        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'home'}>
+        <div class="view" data-dir={viewDir} hidden={displayedRoute !== 'home' || nodeShown}>
           {#if demoActive && DemoBoxView}
             <DemoBoxView {site} onExit={exitDemo} />
           {:else if BoxView}
@@ -751,6 +789,14 @@
               This screen didn't load — it will try again next time you open the app.
             </p>
           {/if}
+        </div>
+      {/if}
+
+      {#if router.node && NodeView}
+        <div class="view" data-dir="fwd">
+          {#key router.node}
+            <NodeView {site} node={router.node} />
+          {/key}
         </div>
       {/if}
     {/if}
