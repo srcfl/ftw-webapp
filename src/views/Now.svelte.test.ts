@@ -205,11 +205,10 @@ describe('the Now screen', () => {
     const site = new SiteStore('test')
     site.connect(new LoopbackCarrier(box, { latencyMs: 0 }))
     const view = render(Now, { props: { site } })
-    for (let i = 0; i < 300 && !document.querySelector('.card.fuse'); i++) {
+    for (let i = 0; i < 300 && !marked(); i++) {
       box.tick(20)
       await vi.advanceTimersByTimeAsync(20)
     }
-    expect(document.querySelector('.card.fuse')?.textContent).toContain('Live safety')
     expect(marked(), 'the box snapshot never reached the ring').toBe(true)
     expect(fromSnapshot()).toBe(true)
 
@@ -223,9 +222,6 @@ describe('the Now screen', () => {
     expect(marked(), 'a stale snapshot still drew the ring').toBe(false)
     expect(fromSnapshot(), 'a stale snapshot still drew the ring').toBe(false)
     expect(document.body.textContent).toContain('Device details are out of date. Showing live totals.')
-    expect(document.querySelector('.card.fuse')?.textContent).not.toContain('Live safety')
-    expect(document.querySelector('.card.fuse time')?.getAttribute('datetime')).toBeTruthy()
-    expect(document.querySelector('#today-title')?.textContent).toBe('Last totals')
 
     failStatus = false
     for (let i = 0; i < 4; i++) {
@@ -236,13 +232,11 @@ describe('the Now screen', () => {
     expect(marked(), 'the recovered snapshot did not reach the ring').toBe(true)
     expect(fromSnapshot()).toBe(true)
     expect(document.body.textContent).not.toContain('Device details are out of date')
-    expect(document.querySelector('.card.fuse')?.textContent).toContain('Live safety')
-    expect(document.querySelector('#today-title')?.textContent).toBe('Today')
     view.unmount()
     site.destroy()
   })
 
-  it('draws price, the next plan step, today and the fuse under the house', async () => {
+  it('draws the plan strip under the house, and no cards', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
@@ -253,19 +247,18 @@ describe('the Now screen', () => {
     render(Now, { props: { site, active: true } })
     box.tick(1_000)
 
-    const text = () => document.body.textContent ?? ''
-    for (let i = 0; i < 300 && !/\bFuse\b/.test(text()); i++) {
+    const strip = () => document.querySelector('.strip')
+    for (let i = 0; i < 300 && !/ÖRE NOW/.test(strip()?.textContent ?? ''); i++) {
       await vi.advanceTimersByTimeAsync(20)
     }
 
-    expect(text()).toMatch(/What FTW does next/)
-    expect(text()).toMatch(/Plan active|Fallback active|Manual|Checking/)
-    expect(text()).not.toMatch(/The battery is charging/)
-    expect(text()).toMatch(/\bToday\b/)
-    expect(text()).toMatch(/\bFuse\b/)
-    const chart = document.querySelector('ftw-price-chart')
-    expect(chart, 'the compact price chart never mounted').not.toBeNull()
-    expect(chart!.hasAttribute('fed'), 'the chart fetched /api/prices on this origin').toBe(true)
-    expect(chart!.hasAttribute('compact')).toBe(true)
+    expect(strip()?.textContent).toMatch(/NEXT 12 H · TOTAL INCL\. VAT/)
+    expect(strip()?.textContent).toMatch(/\d+ ÖRE NOW/)
+    // The iPhone's Now: the strip is the plan, the price and the outlook.
+    const text = document.body.textContent ?? ''
+    expect(text).not.toMatch(/What FTW does next/)
+    expect(text).not.toMatch(/\bLast totals\b|\bSaved\b/)
+    expect(document.querySelector('.card.fuse')).toBeNull()
+    expect(document.querySelector('ftw-price-chart')).toBeNull()
   })
 })

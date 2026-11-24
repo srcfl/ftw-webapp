@@ -75,6 +75,7 @@ describe('a live line behind a bubble', () => {
     // belongs to Now's startup, not to the panel being opened.
     await import('$lib/state/now-status')
     await import('$lib/state/now-ev-overlay')
+    await import('./NowOutlook.svelte')
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
     const site = await streaming()
@@ -117,6 +118,30 @@ describe('a live line behind a bubble', () => {
 
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     site.destroy()
+  })
+
+  it('keeps the phases against the fuse one tap from Now, on the grid', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOON)
+    const site = await streaming()
+    render(Now, { props: { site } })
+    await vi.advanceTimersByTimeAsync(50)
+
+    openBubble('grid')
+    const phases = () => document.querySelector('[role="dialog"] .phases')
+    for (let i = 0; i < 100 && !phases(); i++) await vi.advanceTimersByTimeAsync(20)
+    expect(phases()?.querySelector('.kicker')?.textContent).toBe('PHASES · FUSE 20 A')
+    expect([...phases()!.querySelectorAll('.name')].map((n) => n.textContent)).toEqual(['L1', 'L2', 'L3'])
+    // A cell for each tenth of the fuse, and a current with no minus sign.
+    expect(phases()!.querySelectorAll('.cells span')).toHaveLength(30)
+    expect(phases()!.textContent).not.toMatch(/-\d/)
+
+    // Another part of the house has no fuse to show.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await vi.advanceTimersByTimeAsync(50)
+    openBubble('battery')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(phases()).toBeNull()
   })
 
   it('closes on Escape', async () => {

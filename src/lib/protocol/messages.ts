@@ -253,6 +253,11 @@ export interface PlanSlot {
    * reads. The app owns every word the user sees.
    */
   reason: PlanReason
+  /**
+   * Where the plan leaves the battery by the slot's end, in thousandths.
+   * Absent when the planner gave none, and from a box older than the field.
+   */
+  socPermille?: number
 }
 
 export type PlanReason =

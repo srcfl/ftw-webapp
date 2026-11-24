@@ -3,7 +3,13 @@ import { toLoadpoint, type Loadpoint, type WireLoadpoint } from '$lib/format/ev'
 import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
 import type { SiteStore } from './site.svelte'
 
-export interface ChargingSnapshot { points: Loadpoint[]; fresh: boolean }
+export interface ChargingSnapshot {
+  points: Loadpoint[]
+  fresh: boolean
+  /** The chargers as the box sent them, for what `points` leaves out: the
+   *  plan's windows and the goal's deadline, which Now's strip draws. */
+  wire?: WireLoadpoint[]
+}
 type Listener = (snapshot: ChargingSnapshot) => void
 const watches = new WeakMap<SiteStore, { subscribe: (listener: Listener) => () => void; refresh: () => void }>()
 
@@ -37,7 +43,7 @@ export function watchCharging(site: SiteStore, listener: Listener): () => void {
             const previous = snapshot.points.find(p => p.id === lp.id)
             return lp.charger?.available === false && previous?.pluggedIn ? { ...lp, pluggedIn: true } : lp
           })
-          snapshot = { points, fresh: !document.hidden && site.session.phase === 'streaming' }
+          snapshot = { points, wire: wire.loadpoints, fresh: !document.hidden && site.session.phase === 'streaming' }
           clearTimeout(staleTimer)
           if (listeners.size) staleTimer = setTimeout(expire, 15_000)
         }
