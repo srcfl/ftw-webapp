@@ -117,6 +117,7 @@ const ROUTES: Record<string, RouteFacts> = {
   'POST /api/planner/prefs': { tier: 'actuate', cmdOp: OP_PLANNER_PREFS_SET },
   'GET /api/energy/daily': { tier: 'read' },
   'GET /api/savings/daily': { tier: 'read' },
+  'GET /api/energy/history': { tier: 'read' },
   'GET /api/app-link/devices': { tier: 'read' },
   // A read that answers with a gzipped archive. Priced read because it hands
   // back nothing replayable — the session refuses it later, at the status
@@ -571,6 +572,7 @@ export class SimApi {
     }
     if (route === 'GET /api/energy/daily') return this.#energyDaily(req.query)
     if (route === 'GET /api/savings/daily') return this.#savingsDaily(req.query)
+    if (route === 'GET /api/energy/history') return this.#energyHistory(req.query)
     if (route === 'GET /api/loadpoints') return this.#loadpoints()
     if (route === 'GET /api/mpc/plan') return this.#mpcPlan()
     if (route === 'POST /api/loadpoints/{id}/vehicle') {
@@ -1087,23 +1089,92 @@ export class SimApi {
 
     const nowMs = this.#opts.now()
     const todayMidnight = new Date(nowMs).setHours(0, 0, 0, 0)
-    const out = []
+    type Sums = 'import_wh' | 'export_wh' | 'load_wh' | 'actual_cost_ore' | 'baseline_cost_ore' | 'saved_ore'
+    const out: (Record<Sums, number> & Record<string, number | string>)[] = []
     for (let i = days - 1; i >= 0; i--) {
       const dayStart = new Date(todayMidnight).setDate(new Date(todayMidnight).getDate() - i)
       const dayEnd = Math.min(new Date(dayStart).setDate(new Date(dayStart).getDate() + 1), nowMs)
       const e = this.#integrate(dayStart, dayEnd)
       const baselineOre = Math.round((e.load_wh / 1000) * 150)
-      const actualOre = Math.round((e.import_wh / 1000) * 150 - (e.export_wh / 1000) * 60)
+      const importOre = Math.round((e.import_wh / 1000) * 150)
+      const exportOre = Math.round((e.export_wh / 1000) * 60)
+      const actualOre = importOre - exportOre
       out.push({
         day: dayKey(dayStart),
         ...e,
+        import_cost_ore: importOre,
+        export_revenue_ore: exportOre,
         actual_cost_ore: actualOre,
         baseline_cost_ore: baselineOre,
         saved_ore: baselineOre - actualOre,
+        priced_coverage_pct: 1,
         resolution: 'slot',
       })
     }
-    return json(200, { days: out, tz: 'Local', value_scope: 'site_total' })
+    // Core's totals: its own sums over the days, which the app shows as the
+    // week's and the month's figures rather than adding money up itself.
+    const sum = (key: Sums) => out.reduce((total, row) => total + row[key], 0)
+    const totals = {
+      import_wh: sum('import_wh'),
+      export_wh: sum('export_wh'),
+      load_wh: sum('load_wh'),
+      actual_cost_ore: sum('actual_cost_ore'),
+      baseline_cost_ore: sum('baseline_cost_ore'),
+      saved_ore: sum('saved_ore'),
+      priced_coverage_pct: 1,
+    }
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local'
+    return json(200, { days: out, totals, tz, value_scope: 'site_total' })
+  }
+
+  /**
+   * The energy ledger, as handleEnergyHistory answers it: here only the
+   * car's hours, the one flow the app reads, in Core's row shape. A bucket
+   * still filling counts what has charged so far.
+   */
+  #energyHistory(query: Record<string, string>): ApiAnswer {
+    const nowMs = this.#opts.now()
+    const asked = (key: string) => {
+      const n = Number(query[key])
+      return Number.isFinite(n) && query[key] !== '' ? n : null
+    }
+    const until = Math.min(nowMs, asked('until') ?? nowMs)
+    const since = asked('since') ?? until - DAY_MS
+    const HOUR_MS = 3_600_000
+    const STEP_MS = 5 * 60_000
+    const points = []
+    for (let start = Math.floor(since / HOUR_MS) * HOUR_MS; start < until; start += HOUR_MS) {
+      let wh = 0
+      let samples = 0
+      for (let t = start; t < Math.min(start + HOUR_MS, until); t += STEP_MS) {
+        wh += (sample(this.#opts.house, t, DAY_ANCHOR_PERMILLE, this.#opts.ceilingW).evW * STEP_MS) / HOUR_MS
+        samples += 1
+      }
+      if (wh <= 0) continue
+      points.push({
+        schema_version: 1,
+        asset_id: 'system',
+        flow: 'vehicle_charge',
+        bucket_start_ms: start,
+        bucket_len_ms: HOUR_MS,
+        energy_wh: Math.round(wh),
+        source: 'meter',
+        quality: 'measured',
+        provenance: 'driver',
+        sample_count: samples,
+      })
+    }
+    return json(200, {
+      schema_version: 1,
+      scope: 'system',
+      asset_id: '',
+      since_ms: since,
+      until_ms: until,
+      requested_bucket_len_ms: HOUR_MS,
+      limit_unit: 'buckets',
+      truncated: false,
+      points,
+    })
   }
 
   #integrate(fromMs: number, toMs: number) {
