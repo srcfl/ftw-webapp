@@ -63,3 +63,30 @@ export const KIND_LABELS: Record<PushKind, string> = {
   'owner.added': 'When a phone is paired as an owner',
   'car.which': 'When the box asks which car is plugged in',
 }
+
+/** What a notification is about: the switches stand in three groups. */
+export type KindGroup = 'car' | 'home' | 'access'
+
+/** The groups, in the iPhone's order, with its words. */
+export const KIND_GROUPS: readonly { group: KindGroup; title: string }[] = [
+  { group: 'car', title: 'The car' },
+  { group: 'home', title: 'The box and its devices' },
+  { group: 'access', title: 'Access' },
+]
+
+const HOME_KINDS: readonly string[] = [
+  'update.available',
+  'update.installed',
+  'driver.offline',
+  'fuse.over_limit',
+  'control.not_following',
+  'box.unreachable',
+]
+
+/** Which group a kind stands in; anything about who may reach the home is
+ * access. The iPhone's NotifyRules.group. */
+export function kindGroup(kind: string): KindGroup {
+  if (kind.startsWith('charging.') || kind === 'car.which') return 'car'
+  if (HOME_KINDS.includes(kind)) return 'home'
+  return 'access'
+}

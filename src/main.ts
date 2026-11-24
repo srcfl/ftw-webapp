@@ -4,6 +4,7 @@ import './styles/base.css'
 import App from './App.svelte'
 import { registerServiceWorker } from '$lib/pwa/service-worker.svelte'
 import { markLinkPhase } from '$lib/perf/link'
+import { followDevice } from '$lib/ui/appearance'
 
 const target = document.getElementById('app')
 if (!target) throw new Error('missing #app')
@@ -16,20 +17,7 @@ addEventListener('load', () => void registerServiceWorker())
 
 export default mount(App, { target })
 
-// The boot script resolves the theme once and never listens, so a switch of
-// the OS scheme mid-session would go unnoticed. Follow it for installs with
-// no stored choice; an explicit choice always wins. Same storage policy as
-// the boot script: blocked storage keeps the theme already resolved.
-try {
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', ({ matches }) => {
-    try {
-      if (!localStorage.getItem('ftw.theme')) {
-        document.documentElement.dataset.theme = matches ? 'light' : 'dark'
-      }
-    } catch {
-      /* Storage blocked: leave the boot script's resolution in place. */
-    }
-  })
-} catch {
-  /* No live media queries here: the boot script's resolution stands. */
-}
+// The boot script resolves the theme before the first frame. After it, this
+// puts the browser's bar in step and follows the device for an install set to
+// match it; Settings › Appearance switches it at once.
+addEventListener('load', followDevice)

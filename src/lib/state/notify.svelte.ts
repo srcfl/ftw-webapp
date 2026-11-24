@@ -291,7 +291,8 @@ export class NotifyStore {
   }
 
   /**
-   * Save which kinds this phone wants, in one write.
+   * Save which kinds the box sends, and whether it sends any, in one write.
+   * The kinds are the home's, one set for every owner's phone.
    *
    * One PUT for the whole batch — one ceremony — the schedule editor's rule.
    * Every entry goes out whole, flipped only on `enabled`: the box replaces
@@ -299,13 +300,13 @@ export class NotifyStore {
    * seeded. Kinds the box's document does not carry are not sent — an older
    * box must not meet a kind it would refuse by name.
    */
-  async saveRules(next: Record<string, boolean>): Promise<boolean> {
+  async saveRules(next: Record<string, boolean>, enabled = true): Promise<boolean> {
     if (this.busy !== 'none') return false
     this.busy = 'saving'
     this.error = null
     this.testSent = false
     try {
-      return await this.#writeRules(next)
+      return await this.#writeRules(next, enabled)
     } catch (err) {
       this.#fail(err)
       return false
@@ -322,10 +323,11 @@ export class NotifyStore {
    * goes out whole (flipped only on `enabled`), because the box replaces a
    * rule wholesale and a partial one would wipe the thresholds it seeded.
    * Kinds the box's document does not carry are not sent — an older box must
-   * not meet a kind it would refuse by name. The master switch goes on: a
-   * phone writing its notification rules is a phone asking to be notified.
+   * not meet a kind it would refuse by name. The master switch goes on
+   * unless the write is the one turning it off: a phone writing its
+   * notification rules is a phone asking to be notified.
    */
-  async #writeRules(next: Record<string, boolean>): Promise<boolean> {
+  async #writeRules(next: Record<string, boolean>, enabled = true): Promise<boolean> {
     if (this.#doc === null) await this.loadRules()
     const doc = this.#doc
     if (doc === null) {
@@ -340,7 +342,7 @@ export class NotifyStore {
     const wire = await callBox<unknown>(this.#site, {
       method: 'PUT',
       path: '/api/notifications/rules',
-      body: { enabled: true, events },
+      body: { enabled, events },
     })
     const stored = toDoc(wire)
     if (stored) this.#applyDoc(stored)

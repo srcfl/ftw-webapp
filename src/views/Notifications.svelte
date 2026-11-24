@@ -1,19 +1,17 @@
 <!--
-  Notifications — what this phone hears from this box when the app is closed.
+  Settings › Notifications: whether this phone hears from this box when the
+  app is closed, then the box's own choices, grouped as the iPhone groups
+  them. The box decides when to send; these say which kinds it sends at all.
 
-  On the Box screen because it is a fact about the pairing, not a preference:
-  the box holds this phone's endpoint the same way it holds its key, and
-  leaving is where both are undone.
-
-  One switch, then which kinds. The catalogue the box renders from is sparse
-  by design — a household that mutes the app because it nagged has lost every
-  notification that mattered — so the toggles are few and stay few.
+  Two halves. This phone's subscription is this phone's: allowing it writes
+  the browser's record and the box's copy together, and turning it off
+  removes both. The kinds and the box's own switch are the home's, one set
+  for every owner's phone, as on the iPhone.
 
   The permission prompt runs inside the tap that asked for it, because iOS
   grants it nowhere else. That forces the order: permission first, box
-  second, so a box that turns out to be too old is discovered after the
-  phone said yes. The history read doubles as the probe that finds an old
-  box before the button is drawn, so that path is rarely met.
+  second. The history read doubles as the probe that finds an old box before
+  the button is drawn, so that path is rarely met.
 
   A viewer's phone gets a sentence, not greyed-out controls: the box prices
   these routes as configuration, and drawing a button the box will refuse is
@@ -23,8 +21,10 @@
   import { untrack } from 'svelte'
   import { askWhenLive } from '$lib/state/ask.svelte'
   import { NotifyStore } from '$lib/state/notify.svelte'
-  import { RULE_KINDS, KIND_LABELS } from '$lib/notify/kinds'
+  import { RULE_KINDS, KIND_GROUPS, KIND_LABELS, kindGroup } from '$lib/notify/kinds'
   import type { SiteStore } from '$lib/state/site.svelte'
+  import Group from '$lib/ui/Group.svelte'
+  import Row from '$lib/ui/Row.svelte'
 
   interface Props {
     site: SiteStore
@@ -43,33 +43,51 @@
 
   const canManage = $derived(site.canConfigure && site.session.caps.has(CAP_PASSTHROUGH))
 
-  // The reads on this section, asked while the session is live and again
-  // when it comes back. They fill the history and the rules document — both
-  // priced Read, so looking costs no ceremony — and on an old box answer
-  // E_UNKNOWN_OP, which is what keeps the enable button off a box that
-  // would refuse it.
+  // The reads on this page, asked while the session is live and again when it
+  // comes back. They fill the rules document and the history — both priced
+  // Read, so looking costs no ceremony — and on an old box answer
+  // E_UNKNOWN_OP, which is what keeps the allow button off a box that would
+  // refuse it. The rules are the home's, so they are read whether or not this
+  // phone can take a push.
   askWhenLive(
     untrack(() => site),
-    () => (canManage && notify.supported && !notify.oldBox ? 'push-history' : null),
+    () => (canManage && !notify.oldBox ? 'push-history' : null),
     () => Promise.all([notify.loadHistory(), notify.loadRules()]).then(() => {})
   )
 
-  let draft = $state<Record<string, boolean> | null>(null)
+  /** What the switches show while a write is out: the kinds, and the box's
+   * own switch. */
+  let draft = $state<{ kinds: Record<string, boolean>; on: boolean } | null>(null)
   let writeStatus = $state('')
   let failed = $state(false)
   let writing = false
   let version = 0
 
+  /** The box's document has been read, from the box or from this phone's
+   * copy of its last answer. */
+  const rulesKnown = $derived(notify.availableKinds.length > 0)
+  const boxOn = $derived(draft?.on ?? notify.boxEnabled)
+
   function shown(kind: string): boolean {
-    return (draft ?? notify.rules)[kind] ?? false
+    return (draft?.kinds ?? notify.rules)[kind] ?? false
   }
 
-  function toggle(kind: string): void {
-    draft = { ...(draft ?? notify.rules), [kind]: !shown(kind) }
+  function write(kinds: Record<string, boolean>, on: boolean): void {
+    draft = { kinds, on }
     version++
     failed = false
     writeStatus = 'Saving…'
     void save()
+  }
+
+  /** One kind on or off. Turning one on is asking to hear it, so the box's
+   * own switch goes on with it. */
+  function toggle(kind: string): void {
+    write({ ...(draft?.kinds ?? notify.rules), [kind]: !shown(kind) }, true)
+  }
+
+  function toggleBox(): void {
+    write({ ...(draft?.kinds ?? notify.rules) }, !boxOn)
   }
 
   async function save(): Promise<void> {
@@ -80,11 +98,12 @@
     try {
       while (draft !== null) {
         const sentVersion = version
-        const saved = await notify.saveRules({ ...draft })
+        const saved = await notify.saveRules({ ...draft.kinds }, draft.on)
         if (version !== sentVersion) continue
         if (!saved) {
           failed = true
-          writeStatus = 'Changes have not been saved.'
+          writeStatus = 'Not saved. Nothing changed on your box.'
+          draft = null
           break
         }
         draft = null
@@ -92,6 +111,13 @@
       }
     } finally { writing = false }
   }
+
+  const groups = $derived(
+    KIND_GROUPS.map(({ group, title }) => ({
+      title,
+      kinds: RULE_KINDS.filter((kind) => kindGroup(kind) === group && notify.availableKinds.includes(kind)),
+    })).filter((g) => g.kinds.length > 0)
+  )
 
   function when(ms: number | null): string {
     if (ms === null || ms <= 0) return ''
@@ -102,184 +128,132 @@
   }
 </script>
 
-<h2>Notifications</h2>
-
-{#if !notify.supported}
-  <!-- A phone fact, said before any box fact: on iOS the push machinery only
-       exists once the app is installed, and no box can change that. -->
-  <p>
-    Add this app to your home screen first — notifications can only reach a
-    phone from there. Then come back to this screen and turn them on.
-  </p>
-{:else if !site.heardFromBox}
-  <!-- Nothing below is known yet. Same rule as the sharing section above:
-       before the box's hello, its capabilities and this phone's role are
-       guesses, and a sentence built on a guess is a claim about the box. -->
-  <p>Reaching your box…</p>
-{:else if !site.canConfigure}
-  <p>Notifications are turned on by this home's owner.</p>
-{:else if !site.session.caps.has(CAP_PASSTHROUGH)}
-  <p>Notifications need newer software on your box.</p>
-{:else if notify.oldBox}
-  <p>Your box doesn't have that yet — it may be running older software.</p>
-{:else if notify.enabled}
-  <p>Your box can reach this phone, even with the app closed.</p>
-
-  <ul class="kinds">
-    {#each RULE_KINDS.filter(kind => notify.availableKinds.includes(kind)) as kind (kind)}
-      <li>
-        <label>
-          <input
-            type="checkbox"
-            checked={shown(kind)}
-            disabled={notify.busy !== 'none' && notify.busy !== 'saving'}
-            onchange={() => toggle(kind)}
-          />
-          <span>{KIND_LABELS[kind]}</span>
-        </label>
-      </li>
-    {/each}
-  </ul>
-  <!-- box.unreachable has no switch of its own and cannot: the box cannot
-       gate a message about its own absence. It follows the subscription —
-       being enabled here is what turns it on. -->
-  <p class="hint">{KIND_LABELS['box.unreachable']} is always on while this is enabled.</p>
-
-  {#if writeStatus}<p class="meta" role="status">{writeStatus}</p>{/if}
-  {#if failed}
-    <button class="quiet outline" disabled={notify.busy !== 'none'} onclick={() => void save()}>Try again</button>
+<div class="page">
+  {#if !notify.supported}
+    <!-- A phone fact, said before any box fact: on iOS the push machinery
+         only exists once the app is installed, and no box can change that. -->
+    <Group>
+      <Row><span class="said">Add this app to your home screen first — notifications can only reach a phone from there.</span></Row>
+    </Group>
+  {:else if !site.heardFromBox}
+    <!-- Nothing below is known yet: before the box's hello, its capabilities
+         and this phone's role are guesses, and a sentence built on a guess is
+         a claim about the box. -->
+    <Group><Row><span class="said dim">Reaching your box…</span></Row></Group>
+  {:else if !site.canConfigure}
+    <Group><Row><span class="said dim">Notifications are chosen by this home's owner.</span></Row></Group>
+  {:else if !site.session.caps.has(CAP_PASSTHROUGH)}
+    <Group><Row><span class="said dim">Notifications need newer software on your box.</span></Row></Group>
+  {:else if notify.oldBox}
+    <Group><Row><span class="said dim">Your box doesn't have that yet — it may be running older software.</span></Row></Group>
+  {:else if notify.enabled}
+    <Group>
+      <Row
+        label={notify.busy === 'testing' ? 'Asking your box…' : 'Send a test'}
+        disabled={notify.busy !== 'none'}
+        onclick={() => void notify.sendTest()}
+      />
+      <Row
+        label={notify.busy === 'disabling' ? 'Turning off…' : 'Turn off on this phone'}
+        disabled={notify.busy !== 'none'}
+        onclick={() => void notify.disable()}
+      />
+      {#snippet footer()}
+        {#if notify.testSent}<p>Sent — it shows up on this phone in a moment.</p>{/if}
+      {/snippet}
+    </Group>
+  {:else}
+    <Group>
+      <Row
+        icon="bell-badge"
+        label={notify.busy === 'enabling' ? 'Turning on…' : 'Allow notifications on this phone'}
+        disabled={notify.busy !== 'none'}
+        onclick={() => void notify.enable()}
+      />
+    </Group>
   {/if}
 
-  <div class="actions">
-    <button
-      class="quiet outline"
-      disabled={notify.busy !== 'none'}
-      onclick={() => void notify.sendTest()}
-    >
-      {notify.busy === 'testing' ? 'Asking your box…' : 'Send a test'}
-    </button>
-    <button
-      class="quiet outline"
-      disabled={notify.busy !== 'none'}
-      onclick={() => void notify.disable()}
-    >
-      {notify.busy === 'disabling' ? 'Turning off…' : 'Turn off notifications'}
-    </button>
-  </div>
-  {#if notify.testSent}
-    <p class="meta">Sent — it shows up on this phone in a moment.</p>
+  {#if notify.error}
+    <p class="problem">{notify.error}</p>
+  {/if}
+
+  {#if site.heardFromBox && canManage && !notify.oldBox && rulesKnown}
+    <Group>
+      <Row
+        label="Notifications from your box"
+        testid="notify-box"
+        toggle={{ checked: boxOn, onchange: toggleBox }}
+        disabled={notify.busy !== 'none' && notify.busy !== 'saving'}
+      />
+      {#snippet footer()}
+        <p>Notices about access come even with this off.</p>
+      {/snippet}
+    </Group>
+
+    {#each groups as g (g.title)}
+      <Group title={g.title}>
+        {#each g.kinds as kind (kind)}
+          <Row
+            label={KIND_LABELS[kind]}
+            testid={`notify-${kind}`}
+            toggle={{ checked: shown(kind), onchange: () => toggle(kind) }}
+            disabled={!boxOn || (notify.busy !== 'none' && notify.busy !== 'saving')}
+          />
+        {/each}
+        {#if g.title === 'The box and its devices' && notify.enabled}
+          <!-- The relay's own, with no switch: the box cannot gate a message
+               about its own absence. It follows this phone's subscription. -->
+          <Row
+            label={KIND_LABELS['box.unreachable']}
+            toggle={{ checked: true, onchange: () => {} }}
+            disabled
+          />
+        {/if}
+      </Group>
+    {/each}
+
+    <!-- Room held for the receipt, so the page does not move when it lands.
+         A write that fails puts the switches back to what the box holds. -->
+    <p class="status" class:problem={failed} role="status">{writeStatus}</p>
   {/if}
 
   {#if notify.history.length > 0}
-    <ul class="history">
+    <Group title="Sent">
       {#each notify.history as row (row.title + row.atMs)}
-        <li>
-          <span class="sent">{row.title}</span>
-          <span class="meta">{when(row.atMs)}</span>
-        </li>
+        <Row label={row.title} value={when(row.atMs)} />
       {/each}
-    </ul>
+    </Group>
   {/if}
-{:else}
-  <p>
-    A few words on the lock screen when something at home matters: the car is
-    charged, a device goes quiet, or the box itself. Nothing is sent until
-    you turn this on.
-  </p>
-  <button
-    class="quiet outline"
-    disabled={notify.busy !== 'none'}
-    onclick={() => void notify.enable()}
-  >
-    {notify.busy === 'enabling' ? 'Turning on…' : 'Turn on notifications'}
-  </button>
-{/if}
-
-{#if notify.error}
-  <p class="problem">{notify.error}</p>
-{/if}
+</div>
 
 <style>
-  /* Svelte scopes styles to the component, so these repeat the Box screen's
-     rules with the same tokens rather than reaching into it — what keeps the
-     section movable while the two halves stay one screen. */
-  h2 {
-    font-size: 17px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-    margin-top: var(--space-2);
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    width: 100%;
   }
 
-  p {
+  .said {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .dim {
     color: var(--fg-dim);
-    max-width: 30rem;
   }
 
   .problem {
+    padding: 0 16px;
+    font-size: 13px;
     color: var(--alarm);
   }
 
-  .quiet {
+  .status {
+    min-height: 1.4em;
+    margin-top: -20px;
+    padding: 0 16px;
+    font-size: 13px;
     color: var(--fg-dim);
-    font-size: 14px;
-  }
-
-  .outline {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0 var(--space-4);
-    min-height: 34px;
-  }
-
-  .kinds {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    width: 100%;
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .kinds label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 32px;
-    color: var(--fg-dim);
-    font-size: 14px;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-  }
-
-  .history {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    width: 100%;
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .history li {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .sent {
-    font-size: 14px;
-    color: var(--fg);
-  }
-
-  .meta {
-    font-size: 11px;
-    color: var(--fg-muted);
   }
 </style>

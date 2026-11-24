@@ -8,7 +8,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render } from '@testing-library/svelte'
-import BoxVersion from './BoxVersion.svelte'
+import BoxVersionPage from './BoxVersion.svelte'
+import { BoxVersion } from '$lib/state/box-version.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
@@ -85,7 +86,7 @@ describe('updating the box from the web app', () => {
     // Long enough that a status read every 2 s sees the download.
     box.update.downloadMs = 4_000
     const { stepUp } = await import('$lib/identity/stepup')
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
 
     expect(text()).toMatch(/Runs now ?v0\.164\.0-beta\.1/)
@@ -128,7 +129,7 @@ describe('updating the box from the web app', () => {
   it('says the version did not start, and offers it again with retry', async () => {
     const { box, site } = open()
     box.update.failsToStart = true
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
 
     button(/Update FTW/)!.click()
@@ -146,7 +147,7 @@ describe('updating the box from the web app', () => {
 
   it('explains a refusal from the box’s own state and changes nothing', async () => {
     const { box, site } = open()
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     // Meanwhile the box finds the release changes stored data.
     box.update.fullBackupRequired = true
@@ -163,7 +164,7 @@ describe('updating the box from the web app', () => {
     const { box, site } = open()
     const { stepUp } = await import('$lib/identity/stepup')
     vi.mocked(stepUp).mockResolvedValue('declined')
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     button(/Update FTW/)!.click()
     await step(500)
@@ -176,7 +177,7 @@ describe('updating the box from the web app', () => {
   it('says who updates FTW on Docker and on Home Assistant, with no button', async () => {
     const docker = open()
     docker.box.update.install = 'docker'
-    render(BoxVersion, { props: { site: docker.site } })
+    render(BoxVersionPage, { props: { site: docker.site, version: new BoxVersion(docker.site) } })
     await step(500)
     expect(text()).toMatch(/With Docker, change FTW_VERSION in \.env and run docker compose up -d --build\./)
     expect(button(/Update FTW/)).toBeUndefined()
@@ -184,7 +185,7 @@ describe('updating the box from the web app', () => {
 
     const ha = open()
     ha.box.update.install = 'homeAssistant'
-    render(BoxVersion, { props: { site: ha.site } })
+    render(BoxVersionPage, { props: { site: ha.site, version: new BoxVersion(ha.site) } })
     await step(500)
     expect(text()).toMatch(/Home Assistant installs FTW's updates on this box\./)
     expect(text()).toMatch(/Home Assistant app ?0\.164\.0-beta\.1/)
@@ -195,7 +196,7 @@ describe('updating the box from the web app', () => {
     const { box, site } = open()
     box.update.checkNeedsStepUp = true
     const { stepUp } = await import('$lib/identity/stepup')
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
 
     expect(vi.mocked(stepUp), 'an old box made the screen prompt on sight').not.toHaveBeenCalled()
@@ -209,7 +210,7 @@ describe('updating the box from the web app', () => {
 
   it('shows a viewer the version and nothing to press', async () => {
     const { site } = open(ROLE_VIEWER)
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     expect(text()).toMatch(/Runs now ?v0\.164\.0-beta\.1/)
     expect(text()).toMatch(/Updates are chosen by this home's owner\./)
@@ -218,7 +219,7 @@ describe('updating the box from the web app', () => {
 
   it('offers the update again when the request never reached the box', async () => {
     const { box, site, carrier } = open()
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     loseTheUpdateRequest(box, carrier)
 
@@ -237,7 +238,7 @@ describe('updating the box from the web app', () => {
 
   it('keeps the button when the box answers 503 while it starts', async () => {
     const { box, site } = open()
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     // The status read before the request, then the request itself.
     box.update.unavailable = 2
@@ -253,7 +254,7 @@ describe('updating the box from the web app', () => {
   it('reads again by itself when the first read finds the box starting', async () => {
     const { box, site } = open()
     box.update.unavailable = 1
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     expect(text()).toMatch(/Reading your box…/)
 
@@ -266,7 +267,7 @@ describe('updating the box from the web app', () => {
     const { box, site } = open()
     box.update.checkNeedsStepUp = true
     box.update.downloadMs = 4_000
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     // Started on the box's own page.
     box.update.start(null, (offMs, boot) => box.restart(offMs, boot))
@@ -284,7 +285,7 @@ describe('updating the box from the web app', () => {
     await step(300)
     // Started on the box's own page.
     box.update.start(null, (offMs, boot) => box.restart(offMs, boot))
-    render(BoxVersion, { props: { site } })
+    render(BoxVersionPage, { props: { site, version: new BoxVersion(site) } })
     await step(500)
     expect(text()).toMatch(/Your box accepted the update\./)
     expect(button(/Update FTW/)).toBeUndefined()
@@ -299,60 +300,26 @@ describe('updating the box from the web app', () => {
 describe('opened from "A newer FTW is ready"', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    history.replaceState(null, '', '/')
     vi.useRealTimers()
   })
 
-  it('scrolls to the version, then puts the address back', async () => {
+  it('reads the version again, since the notice may be newer than the last read', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
-    const scrolled = vi.fn()
-    Element.prototype.scrollIntoView = scrolled
-    history.replaceState(null, '', '/#/home?version')
-    const { site } = open()
-    render(BoxVersion, { props: { site } })
-    // jsdom lays nothing out, so the heading never reads as shown and the
-    // screen scrolls when its wait runs out.
-    await step(4_000)
-
-    expect(scrolled).toHaveBeenCalledOnce()
-    expect((scrolled.mock.contexts[0] as HTMLElement).id).toBe('box-version')
-    expect(location.hash).toBe('#/home')
-  })
-
-  it('reads the version again, since the notice may be newer than the screen', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(NOON)
-    Element.prototype.scrollIntoView = vi.fn()
     const { box, site } = open()
     box.update.latest = box.update.current
-    render(BoxVersion, { props: { site } })
+    const version = new BoxVersion(site)
+    // Settings read the box when it opened, and found nothing newer.
+    await step(200)
+    void version.load(0)
     await step(500)
-    expect(text()).toMatch(/FTW is up to date\./)
+    expect(version.offer?.kind).toBe('current')
 
-    // A release appears, and its notice is tapped while the screen is open.
+    // A release appears, and its notice opens the page.
     box.update.latest = 'v0.165.0-beta.1'
-    history.replaceState(null, '', '/#/home?version')
-    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    render(BoxVersionPage, { props: { site, version } })
     await step(500)
     expect(text()).toMatch(/Newer version ?v0\.165\.0-beta\.1/)
     expect(button(/Update FTW/)).toBeDefined()
-  })
-
-  it('leaves the address alone once the owner has gone elsewhere', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(NOON)
-    const scrolled = vi.fn()
-    Element.prototype.scrollIntoView = scrolled
-    history.replaceState(null, '', '/#/home?version')
-    const { site } = open()
-    render(BoxVersion, { props: { site } })
-    await step(200)
-
-    history.replaceState(null, '', '/#/plan')
-    window.dispatchEvent(new HashChangeEvent('hashchange'))
-    await step(4_000)
-    expect(scrolled, 'a hidden screen scrolled').not.toHaveBeenCalled()
-    expect(location.hash).toBe('#/plan')
   })
 })

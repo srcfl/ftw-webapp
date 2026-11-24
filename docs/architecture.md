@@ -293,8 +293,8 @@ box the phone was already paired to.
 When a passkey supplies PRF output, pairing saves a sealed recovery copy at
 `escrow.ftw.energy` by default. It happens in the background and adds no prompt.
 Pairing still succeeds without a copy when PRF is unavailable or Sourceful
-cannot be reached. The Box screen shows whether a copy exists and lets its owner
-remove it. Its claim is:
+cannot be reached. Settings › If you lose this phone shows whether a copy exists
+and lets its owner remove it. Its claim is:
 
 > **Sourceful holds a sealed copy it cannot open, with an opaque id and nothing
 > beside it.**
@@ -315,8 +315,8 @@ they are decisions rather than mechanism.
 Keychain, Google Password Manager — can now restore access to the house, because
 anyone who can complete that ceremony derives both the id and the key. That is
 the same boundary those vendors already hold for passwords, and it is the trade
-the feature *is*. The Box screen states the trade and lets the owner remove the
-copy.
+the feature *is*. Settings › If you lose this phone states the trade and lets the
+owner remove the copy.
 
 **A recovery is invisible to the household.** Restoring puts back the same
 device scalar, so `appenroll.Authorise` takes its already-authorised branch and
@@ -410,7 +410,7 @@ decision holds only for as long as it names nobody, which is why the four
 attempts are written down with their numbers instead of summarised as "we
 checked".
 
-**The Box screen keeps its sentence, and that is a decision too.** What
+**Settings keeps its sentence, and that is a decision too.** What
 leaks is a fact about Sourceful's own traffic rather than about the household
 reading the screen — no id, no household, nothing they could act on if they
 were told, and nothing they could choose differently about. A line about
