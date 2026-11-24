@@ -359,7 +359,9 @@ describe('and the clock agrees', () => {
     // without going red for reasons that have nothing to do with this code. So
     // this is here to catch a count that stayed equal while the time did not,
     // and the bound is loose enough to survive a busy runner: the gap it is
-    // looking for was nearly fourfold.
+    // looking for was nearly fourfold. 1.5 went red at 1.56 on 17 November
+    // 2026 with medians still in the same half-millisecond; 2 still sits
+    // well under four.
     //
     // Interleaved and shuffled, so a machine that speeds up or slows down
     // during the run moves all three cases together rather than one of them.
@@ -387,7 +389,7 @@ describe('and the clock agrees', () => {
     expect(
       ratio,
       `medians in microseconds: ${medians.map((n) => (n / 1000).toFixed(1)).join(', ')} — a read tells the clock what its bucket holds`
-    ).toBeLessThan(1.5)
+    ).toBeLessThan(2)
     // 800 timed reads take seconds on a busy runner; vitest's 5 s default cut
     // it off on 23 October 2026 with the ratio still unmeasured.
   }, 60_000)

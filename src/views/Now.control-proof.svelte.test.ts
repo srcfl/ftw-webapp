@@ -34,9 +34,13 @@ test('opens the device panel with the answer first and keeps an open receipt thr
     button.dispatchEvent(new MouseEvent('click',{bubbles:true}))
     await vi.advanceTimersByTimeAsync(10)
     const dialog=document.querySelector('[role="dialog"]')!
-    expect(dialog.textContent).toContain('Following FTW')
-    expect(dialog.textContent).toContain('Charging 1.0 kW as planned.')
-    expect(dialog.textContent).not.toContain('easee')
+    // The answer for this battery, not the whole sheet: the house journal
+    // below may name easee, and a cached ControlJournal chunk used to make
+    // that race fail this test.
+    const answer=dialog.querySelector('[aria-label="Are we in control?"]')!
+    expect(answer.textContent).toContain('Following FTW')
+    expect(answer.textContent).toContain('Charging 1.0 kW as planned.')
+    expect(answer.textContent).not.toContain('easee')
     expect(dialog.getAttribute('aria-label')).toBe('Battery')
     const evidence=dialog.querySelector('details')!
     expect(evidence.open).toBe(false)
