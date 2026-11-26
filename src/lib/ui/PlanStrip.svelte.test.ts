@@ -98,4 +98,19 @@ describe('the strip', () => {
     expect(q('.strip.grey')).not.toBeNull()
     expect(q('.kicker')!.textContent).toBe('OLD PLAN · 18:00 · TOTAL INCL. VAT')
   })
+
+  // On the plan's own page: the price opens the price page, a tap off the
+  // passes opens nothing, and the lanes carry the battery's level.
+  it('opens the price page from the plan, with the level in a row of its own', async () => {
+    const entry = night()
+    entry.battery!.forEach((s, i) => { s.levelPct = 60 - i })
+    mount(entry, liveMoment(entry, at(12, 20, 5)), { href: null, priceHref: '#/price', levelHeight: 50 })
+    await tick()
+    expect(q('.plot a.open'), 'a tap off the passes opened something').toBeNull()
+    expect(q('.head a.price')!.getAttribute('href')).toBe('#/price')
+    expect(q('.head a.price')!.getAttribute('aria-label')).toMatch(/Opens the price\./)
+    const labels = [...document.querySelectorAll('svg text')].map((t) => t.textContent)
+    expect(labels).toEqual(expect.arrayContaining(['0\u00A0%', '100\u00A0%']))
+    expect(document.querySelectorAll('svg path[stroke-width="1.75"]').length).toBeGreaterThan(0)
+  })
 })

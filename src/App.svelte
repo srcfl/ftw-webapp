@@ -12,7 +12,6 @@
   import SourceNotice from '$lib/ui/SourceNotice.svelte'
   import Now from '$views/Now.svelte'
   import Plan from '$views/Plan.svelte'
-  import Pair from '$views/Pair.svelte'
   import { SiteStore } from '$lib/state/site.svelte'
   import { Router, routeIndex, type Route } from '$lib/state/route.svelte'
   import { NODE_TITLE } from '$lib/state/ring'
@@ -167,6 +166,35 @@
   type PriceViewComponent = (typeof import('$views/Price.svelte'))['default']
   type CarViewComponent = (typeof import('$views/Car.svelte'))['default']
   type NodeViewComponent = (typeof import('$views/NodeView.svelte'))['default']
+
+  type PairViewComponent = (typeof import('$views/Pair.svelte'))['default']
+
+  /**
+   * The pairing screen, its scanner and its enrollment. A paired phone opens
+   * on its home and never needs them, so they are not on the way to that
+   * first frame. A phone with nothing paired starts fetching them here, while
+   * the shell is still reading what it knows, so the floor is not a step
+   * slower for the one launch that shows it.
+   */
+  let PairView = $state<PairViewComponent | null>(null)
+  let pairLoadError = $state(false)
+  let pairLoad: Promise<void> | null = null
+  function loadPair(): Promise<void> {
+    pairLoad ??= import('$views/Pair.svelte').then(
+      (module) => {
+        PairView = module.default
+      },
+      () => {
+        pairLoadError = true
+        pairLoad = null
+      }
+    )
+    return pairLoad
+  }
+  if (!initialSiteId) void loadPair()
+  $effect(() => {
+    if (needsPairing || pairingFragment || recovering) void loadPair()
+  })
 
   let HistoryView = $state<HistoryViewComponent | null>(null)
   let BoxView = $state<BoxViewComponent | null>(null)
@@ -747,13 +775,19 @@
            which includes the ordinary case of someone opening the floor while
            the box is merely quiet. `dismiss` exists because a screen reached
            from a home has to lead back to it. -->
-      <Pair
-        fragment={pairingFragment}
-        problem={recovering ? connectHelp : null}
-        dismiss={recovering ? () => (recovering = false) : null}
-        onPaired={(s) => onPaired(s.siteId)}
-        onTryDemo={needsPairing && !pairingFragment ? startDemo : null}
-      />
+      {#if PairView}
+        <PairView
+          fragment={pairingFragment}
+          problem={recovering ? connectHelp : null}
+          dismiss={recovering ? () => (recovering = false) : null}
+          onPaired={(s) => onPaired(s.siteId)}
+          onTryDemo={needsPairing && !pairingFragment ? startDemo : null}
+        />
+      {:else if pairLoadError}
+        <p class="load-note">
+          This screen didn't load. <button type="button" onclick={() => { pairLoadError = false; void loadPair() }}>Try again</button>
+        </p>
+      {/if}
     {:else}
       <!-- Views are hidden, never destroyed. A target first mounts hidden and
            only then replaces the visible panel, so a lazy chunk can never
