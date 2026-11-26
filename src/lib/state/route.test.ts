@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { pageOf, routeIndex, Router } from './route.svelte'
 
 /* The shell reads slide direction from this ordering, so the numbers have to
@@ -123,8 +123,10 @@ describe('Router', () => {
       // The page's entry became Plan's.
       expect(history.length).toBe(depth)
       history.back()
-      await settled()
-      expect(location.hash).toBe('#/history')
+      // jsdom delivers a traversal on its own task. A fixed 10 ms was enough
+      // on a quiet machine and not on a busy runner (main, 26 Nov), so wait
+      // for the address rather than for the clock.
+      await vi.waitFor(() => expect(location.hash).toBe('#/history'), { timeout: 2_000 })
       expect(router.page).toBeNull()
       expect(router.current).toBe('history')
     } finally {
@@ -165,8 +167,7 @@ describe('Router', () => {
       await settled()
       expect(location.hash).toBe('#/plan')
       history.back()
-      await settled()
-      expect(location.hash).toBe('')
+      await vi.waitFor(() => expect(location.hash).toBe(''), { timeout: 2_000 })
       expect(router.page).toBeNull()
       expect(router.current).toBe('now')
     } finally {
