@@ -235,6 +235,9 @@ describe('the Now screen', () => {
   })
 
   it('draws the plan strip under the house, and no cards', async () => {
+    // The strip lives in the outlook's chunk. Under fake timers a cold chunk
+    // can take longer than the loop below waits, so load it first.
+    await import('./NowOutlook.svelte')
     vi.useFakeTimers()
     vi.setSystemTime(NOON)
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no origin'))
