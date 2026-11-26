@@ -35,8 +35,9 @@ describe('the ring', () => {
   it('draws each node as text on the ground with the home in the middle', () => {
     render(EnergyRing, { props: { readings: house() } })
     const text = (n: string) => document.querySelector(`[data-node="${n}"]`)?.textContent?.replace(/\s+/g, ' ').trim()
-    expect(text('solar')).toBe('Solar 1.1 kW Making')
-    expect(text('battery')).toBe('Battery 0 W Resting · 62%')
+    expect(text('solar')).toBe('Solar 1.1 kW Producing')
+    // The level's narrow space reads as a space once whitespace is folded.
+    expect(text('battery')).toBe('Battery 0 W Resting · 62 %')
     expect(text('grid')).toBe('Grid 2.0 kW Buying')
     expect(text('car')).toBe('Car 7.3 kW Charging')
     expect(text('home')).toBe('3.7 kW Usage')

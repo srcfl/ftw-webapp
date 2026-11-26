@@ -36,7 +36,7 @@ describe('the ring’s nodes', () => {
     }
     const bat = node(ringReadings(r, true), 'battery')!
     expect(bat.watts).toBeCloseTo(1500)
-    expect(bat.word).toBe('giving power')
+    expect(bat.word).toBe('discharging')
     expect(bat.towardHome).toBe(true)
     expect(bat.color).toBe('var(--energy-gives)')
     expect(bat.levelPct).toBe(50)
@@ -49,7 +49,7 @@ describe('the ring’s nodes', () => {
       drivers: { a: { status: 'ok', bat_w: -1_000, bat_soc: 0.4 }, b: { status: 'ok', bat_w: 500, bat_soc: 0.6 } },
     }), true)
     const bat = node(rs, 'battery')!
-    expect([bat.watts, bat.word, bat.towardHome, bat.levelPct]).toEqual([500, 'giving power', true, 50])
+    expect([bat.watts, bat.word, bat.towardHome, bat.levelPct]).toEqual([500, 'discharging', true, 50])
   })
 
   it('does not call a sum live when one device of the kind has no reading', () => {
@@ -217,7 +217,7 @@ describe('the figures', () => {
 
   it('writes what a node does with its level', () => {
     const r = { word: 'charging', levelPct: 68 } as RingReading
-    expect(doing(r)).toBe('Charging · 68%')
+    expect(doing(r)).toBe('Charging · 68\u00a0%')
     expect(doing({ ...r, levelPct: null })).toBe('Charging')
     expect(doing({ ...r, word: '', levelPct: null })).toBe(' ')
   })

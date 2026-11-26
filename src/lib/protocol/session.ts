@@ -264,6 +264,8 @@ interface PendingCmd {
   ackTimer: ReturnType<typeof setTimeout>
   confirmTimer: ReturnType<typeof setTimeout>
   acked: boolean
+  /** Told when the box acknowledges: the receipt's ACCEPTED. */
+  onAck?: () => void
 }
 
 export interface CommandHandle {
@@ -456,7 +458,7 @@ export class Session {
           this.#sendHello()
         } else if (status.phase === 'closed') {
           // Losing the carrier does not clear the readings. They are still
-          // true, just older — and the freshness band says so.
+          // true, just older — and the status line says so.
           this.#patch({ phase: 'failed', carrier: 'none' })
           // A box that cannot be reached is not one to ask how far along it
           // is. The reopen above sends a fresh hello anyway.
@@ -524,7 +526,7 @@ export class Session {
     return age
   }
 
-  /** Worst state across the given sources. Drives the freshness band. */
+  /** Worst state across the given sources. Drives the status line. */
   worstSourceState(srcIds: readonly string[]): SourceState {
     const rank: Record<SourceState, number> = { live: 0, lagging: 1, stale: 2, down: 3, never: 4 }
     let worst: SourceState = 'live'
@@ -715,7 +717,7 @@ export class Session {
    * `notValidAfterMs` is mandatory on the wire, so an intent that sits in a
    * queue cannot execute as though it were fresh.
    */
-  command(op: string, args: Record<string, unknown>, guards: Guard[] = []): CommandHandle {
+  command(op: string, args: Record<string, unknown>, guards: Guard[] = [], onAck?: () => void): CommandHandle {
     const cmdId = uuidv7()
 
     const handle: CommandHandle = {
@@ -745,7 +747,7 @@ export class Session {
           }
         }, CMD_CONFIRM_TIMEOUT_MS)
 
-        this.#pendingCmd.set(cmdId, { resolve, reject, ackTimer, confirmTimer, acked: false })
+        this.#pendingCmd.set(cmdId, { resolve, reject, ackTimer, confirmTimer, acked: false, ...(onAck ? { onAck } : {}) })
 
         this.#send({
           t: 'cmd',
@@ -1091,6 +1093,7 @@ export class Session {
     // confirms, which is a different deadline.
     clearTimeout(pending.ackTimer)
     pending.acked = true
+    pending.onAck?.()
   }
 
   #onCmdResult(b: CmdResult): void {
