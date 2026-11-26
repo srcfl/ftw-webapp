@@ -240,6 +240,8 @@ export interface Car {
   chargeLimitPermille: number | null
   goal: CarGoal | null
   surplusOnly: boolean
+  /** The vehicle drivers on this box that report the car's level. A viewer's list is empty. */
+  sources: string[]
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -269,6 +271,7 @@ export function toCar(w: unknown): Car | null {
       ? { targetPermille: target, readyByMin: ready, days: (num(g['days']) ?? 0) & 0x7f, finishAtLimit: g['finish_at_limit'] === true }
       : null,
     surplusOnly: c['surplus_only'] === true,
+    sources: Array.isArray(c['sources']) ? c['sources'].filter((x): x is string => typeof x === 'string' && x !== '') : [],
   }
 }
 
@@ -276,6 +279,10 @@ export function toCar(w: unknown): Car | null {
 export function carName(c: Car): string {
   return c.name.trim() || c.make || 'Car'
 }
+
+/** A battery's size as Core takes it: 1 to 300 kWh, so a small plug-in hybrid fits as well as a large truck. */
+export const CAR_KWH_MIN = 1
+export const CAR_KWH_MAX = 300
 
 /** A car's level, dated on this phone's clock from when the box answered. */
 export function carLevel(c: Car, answeredAtMs: number, nowMs: number): Level | null {

@@ -8,7 +8,7 @@
   interface Props {
     title?: string | null
     children: Snippet
-    footer?: Snippet
+    footer?: Snippet | undefined
   }
 
   let { title = null, children, footer }: Props = $props()

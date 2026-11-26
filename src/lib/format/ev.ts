@@ -53,6 +53,10 @@ export interface WireLoadpoint {
   session?: unknown
   car_id?: unknown
   car_identified_by?: unknown
+  car_corrected?: unknown
+  car_corrected_from?: unknown
+  /** While the box asks which car this is: the cars a tap may pick, at most four. */
+  choose?: unknown
   min_charge_w?: unknown
   max_charge_w?: unknown
   phases?: unknown
@@ -179,6 +183,10 @@ export interface Loadpoint {
   carId?: string
   session?: string
   carIdentifiedBy?: string
+  /** A better rule replaced the car the box named first, which was this one. */
+  carCorrectedFrom?: string
+  /** While the box asks "Which car?": the cars a tap may pick. */
+  choose?: string[]
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -209,7 +217,15 @@ export function toLoadpoint(w: WireLoadpoint): Loadpoint {
   const target = typeof w.target_time === 'string' ? Date.parse(w.target_time) : NaN
   const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
   // Only while a car is plugged in: the box says nothing of a car on an empty bay.
-  const car = w.plugged_in === true ? { session: text(w.session), carId: text(w.car_id), carIdentifiedBy: text(w.car_identified_by) } : null
+  const car = w.plugged_in === true
+    ? {
+        session: text(w.session),
+        carId: text(w.car_id),
+        carIdentifiedBy: text(w.car_identified_by),
+        correctedFrom: w.car_corrected === true ? text(w.car_corrected_from) : null,
+        choose: Array.isArray(w.choose) ? w.choose.filter((x): x is string => typeof x === 'string' && x !== '') : [],
+      }
+    : null
   return {
     id: typeof w.id === 'string' ? w.id : '',
     ...(typeof w.driver_name === 'string' ? {driverName:w.driver_name} : {}),
@@ -262,6 +278,8 @@ export function toLoadpoint(w: WireLoadpoint): Loadpoint {
     ...(car?.session ? { session: car.session } : {}),
     ...(car?.carId ? { carId: car.carId } : {}),
     ...(car?.carIdentifiedBy ? { carIdentifiedBy: car.carIdentifiedBy } : {}),
+    ...(car?.correctedFrom ? { carCorrectedFrom: car.correctedFrom } : {}),
+    ...(car?.choose.length ? { choose: car.choose } : {}),
     schedule:
       schedMin === null || ((schedPct === null || schedPct <= 0) && !limit)
         ? null

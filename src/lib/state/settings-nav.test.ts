@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { settingsHash, settingsPage, SettingsNav } from './settings-nav.svelte'
 
 describe('settingsPage', () => {
@@ -7,6 +7,9 @@ describe('settingsPage', () => {
     expect(settingsPage('#/settings/notifications')).toBe('notifications')
     expect(settingsPage('#/settings/remove')).toBe('remove')
     expect(settingsPage('#/settings/nothing-here')).toBeNull()
+    // Each car's page is a page of Cars.
+    expect(settingsPage('#/settings/cars')).toBe('cars')
+    expect(settingsPage('#/settings/cars/0a1b2c3d4e5f60718293a4b5c6d7e8f9')).toBe('cars')
   })
 
   /* A tap on "A newer FTW is ready" landed at #/home?version before the tab
@@ -26,7 +29,7 @@ describe('settingsPage', () => {
 
   it('writes the address it reads', () => {
     expect(settingsHash(null)).toBe('#/settings')
-    for (const page of ['version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const) {
+    for (const page of ['cars', 'version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const) {
       expect(settingsPage(settingsHash(page))).toBe(page)
     }
   })
@@ -62,5 +65,23 @@ describe('SettingsNav', () => {
     dispatchEvent(new HashChangeEvent('hashchange'))
     expect(nav.page).toBeNull()
     stop()
+  })
+
+  /* From the list to Cars, to a car, and back to Cars: the way back from
+   * Cars is still the browser's, so it never leaves an address behind. */
+  it("keeps the way back through a car's page", () => {
+    history.replaceState(null, '', '/#/settings')
+    const nav = new SettingsNav()
+    const stop = nav.listen()
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {})
+    for (const hash of ['#/settings/cars', '#/settings/cars/0a1b2c3d4e5f60718293a4b5c6d7e8f9', '#/settings/cars']) {
+      history.replaceState(null, '', `/${hash}`)
+      dispatchEvent(new HashChangeEvent('hashchange'))
+    }
+    expect(nav.page).toBe('cars')
+    nav.back()
+    expect(back).toHaveBeenCalledOnce()
+    stop()
+    back.mockRestore()
   })
 })

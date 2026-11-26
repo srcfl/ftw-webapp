@@ -1,17 +1,20 @@
 /* The car page's state: the charger and, on a box that lists `der.car`, the
- * car itself, and one command per control followed from tap to outcome.
+ * cars themselves, and one command per control followed from tap to outcome.
  *
- * The iPhone's LoadpointsModel and CarsModel, for one car. The chargers come
- * from LoadpointsStore, which the old sheet also reads. The car comes from
- * `GET /api/cars` and takes `car.soc.set` and `car.goal.set`; a box without
- * cars keeps the loadpoint ops and the schedule PUT.
+ * The iPhone's LoadpointsModel and CarsModel. The chargers come from
+ * LoadpointsStore, which the old sheet also reads. The cars come from
+ * `GET /api/cars` and take `car.soc.set` and `car.goal.set`; "Which car?" is
+ * `session.car.set`, and the owner keeps the list with `car.add`,
+ * `car.update` and `car.remove`. A box without cars keeps the loadpoint ops
+ * and the schedule PUT.
  */
 
 import { callBox, BoxApiError } from './box-api'
 import { refreshCharging } from './charging-watch'
+import { readCars } from './cars-read'
 import { LoadpointsStore } from './loadpoints.svelte'
 import { ampsToWatts, chargeCurrent, localInputToUtcMinutes, wattsToAmps, type Loadpoint } from '$lib/format/ev'
-import { carLevel, carSchedule, chargerLevel, goalDays, isHolding, toCar, type Car, type Level, type LevelSet, type Schedule } from '$lib/format/car'
+import { carLevel, carSchedule, chargerLevel, goalDays, isHolding, type Car, type Level, type LevelSet, type Schedule } from '$lib/format/car'
 import {
   askFor,
   boostRefusal,
@@ -26,10 +29,15 @@ import {
   type Result,
   type Step,
 } from '$lib/format/car-command'
-import { CAP_DER_CAR } from '$lib/protocol/contract'
+import { NEW_CAR, askingChargers, carOn, chargerOf, listRefusal, mintCarId, orderedCars, visitorChargers, type Choice, type Edit } from '$lib/format/cars'
+import { CAP_DER_CAR, SCOPE_CARS_WRITE } from '$lib/protocol/contract'
 import {
+  OP_CAR_ADD,
   OP_CAR_GOAL_SET,
+  OP_CAR_REMOVE,
   OP_CAR_SOC_SET,
+  OP_CAR_UPDATE,
+  OP_SESSION_CAR_SET,
   OP_LOADPOINT_BOOST,
   OP_LOADPOINT_HOLD,
   OP_LOADPOINT_SOC_SET,
@@ -67,6 +75,12 @@ export class CarStore {
 
   steps = $state.raw<Partial<Record<Control, Standing>>>({})
   goalSave = $state.raw<GoalSave | null>(null)
+  /** The car or charger the last goal save was for. */
+  goalSaveFor = $state<string | null>(null)
+  /** The last "Which car?" answer per charger. */
+  choice = $state.raw<Record<string, Choice>>({})
+  /** The last change to the list per car; `NEW_CAR` while one is being added. */
+  edit = $state.raw<Record<string, Edit>>({})
 
   /** A level tapped while one is on its way: the next send takes the last. */
   levelWanted = $state<number | null>(null)
@@ -78,7 +92,10 @@ export class CarStore {
 
   #site: SiteStore
   #fades = new Map<Control, ReturnType<typeof setTimeout>>()
+  #clears = new Map<string, ReturnType<typeof setTimeout>>()
   #levelSending = false
+  /** The id of a car being added, kept until the box confirms it, so a retry updates rather than adds a second. */
+  #addingId: string | null = null
 
   constructor(site: SiteStore) {
     this.#site = site
@@ -88,12 +105,24 @@ export class CarStore {
   destroy(): void {
     for (const t of this.#fades.values()) clearTimeout(t)
     this.#fades.clear()
+    for (const t of this.#clears.values()) clearTimeout(t)
+    this.#clears.clear()
     this.loadpoints.destroy()
   }
 
   /** The box keeps cars apart from chargers. */
   get keepsCars(): boolean {
     return this.#site.session.caps.has(CAP_DER_CAR)
+  }
+
+  /** This phone may keep the owner's list: add, rename, remove. */
+  get canEdit(): boolean {
+    return this.#site.canConfigure && this.#site.session.scopes.has(SCOPE_CARS_WRITE) && this.#site.heardFromBox
+  }
+
+  /** This phone may set a car's goal and level and say which car is on a charger. */
+  get canControl(): boolean {
+    return this.#site.canConfigure && this.#site.heardFromBox
   }
 
   // ---------- reads ----------
@@ -108,8 +137,7 @@ export class CarStore {
 
   async loadCars(): Promise<void> {
     try {
-      const wire = await callBox<{ cars?: unknown[] }>(this.#site, { method: 'GET', path: '/api/cars' })
-      this.cars = (wire?.cars ?? []).flatMap((c) => toCar(c) ?? [])
+      this.cars = await readCars(this.#site)
       this.carsReadAt = Date.now()
       this.carsError = null
     } catch (err) {
@@ -137,12 +165,37 @@ export class CarStore {
 
   /** The car on a charger, when the box knows which. */
   carOn(lp: Loadpoint): Car | null {
-    return lp.pluggedIn && lp.carId ? (this.cars.find((c) => c.id === lp.carId) ?? null) : null
+    return carOn(lp, this.cars)
   }
 
   /** The charger a car is plugged into. */
   chargerOf(car: Car): Loadpoint | null {
-    return this.loadpoints.points.find((lp) => lp.pluggedIn && lp.carId === car.id) ?? null
+    return chargerOf(car, this.loadpoints.points)
+  }
+
+  /** A car by its id, or null. */
+  car(id: string | null | undefined): Car | null {
+    return id ? (this.cars.find((c) => c.id === id) ?? null) : null
+  }
+
+  /** Each car on a charger first, then the rest as the box lists them. */
+  get ordered(): Car[] {
+    return orderedCars(this.cars, this.loadpoints.points)
+  }
+
+  /** The chargers that ask "Which car?". */
+  get asking(): Loadpoint[] {
+    return askingChargers(this.loadpoints.points)
+  }
+
+  /** The chargers with a visitor's car on them. */
+  get visitors(): Loadpoint[] {
+    return visitorChargers(this.loadpoints.points)
+  }
+
+  /** The goal's last save, when it was for this car or charger. */
+  goalSaveOf(id: string | null | undefined): GoalSave | null {
+    return id && this.goalSaveFor === id ? this.goalSave : null
   }
 
   /** The level to show: the box's account, or the one it confirmed since its last read. */
@@ -286,6 +339,7 @@ export class CarStore {
    * that keeps cars, the charger's schedule in one PUT on one without.
    */
   async saveGoal(lp: Loadpoint | null, car: Car | null, socPct: number, clock: number, recurring: boolean, days: number): Promise<void> {
+    this.goalSaveFor = car?.id ?? lp?.id ?? null
     if (!(clock >= 0 && clock < 1440)) { this.goalSave = { kind: 'failed', help: 'Choose a valid ready time.' }; return }
     if (!(socPct >= 10 && socPct <= 100)) { this.goalSave = { kind: 'failed', help: 'Choose a charge target from 10 to 100 %.' }; return }
     if (recurring && (days & 0x7f) === 0) { this.goalSave = { kind: 'failed', help: 'Choose at least one day.' }; return }
@@ -323,6 +377,7 @@ export class CarStore {
   }
 
   async removeGoal(lp: Loadpoint | null, car: Car | null): Promise<void> {
+    this.goalSaveFor = car?.id ?? lp?.id ?? null
     if (car) {
       await this.#carGoal(car, { clear: true }, 'removed')
       return
@@ -351,6 +406,112 @@ export class CarStore {
       this.goalSave = { kind: 'failed', help: failure(err) }
     }
     await this.#reread()
+  }
+
+  // ---------- Which car? ----------
+
+  /**
+   * One tap names the car on a charger, or none of them for a visitor. The
+   * tap names the plug-in, so the box refuses it once the car has left.
+   */
+  async choose(lp: Loadpoint, carId: string | null): Promise<void> {
+    const session = lp.session
+    if (!session) return
+    const standing = this.choice[lp.id]
+    if (standing && standing.result === null) return
+    const id = lp.id
+    const want = carId ?? ''
+    this.#clear(`choice ${id}`)
+    this.choice = { ...this.choice, [id]: { carId: want, acked: false, result: null } }
+    const mine = () => this.choice[id]?.carId === want
+    let result: Choice['result']
+    try {
+      const r = await this.#site.command(OP_SESSION_CAR_SET, { id, session, car_id: want }, [], () => {
+        if (mine()) this.choice = { ...this.choice, [id]: { ...this.choice[id]!, acked: true } }
+      })
+      result = r.state === 'applied' ? { kind: 'applied' } : r.state === 'unconfirmed' ? { kind: 'unconfirmed' } : { kind: 'refused', why: carRefusal(r) }
+    } catch (err) {
+      result = { kind: 'refused', why: failure(err) }
+    }
+    if (!mine()) return
+    this.choice = { ...this.choice, [id]: { carId: want, acked: true, result } }
+    if (result.kind === 'applied') {
+      this.#later(`choice ${id}`, DONE_SHOWN_MS, () => {
+        const { [id]: _gone, ...rest } = this.choice
+        this.choice = rest
+      })
+    }
+    // The box planned again for the car it now has; read what it says.
+    await this.#reread()
+  }
+
+  // ---------- the owner's list ----------
+
+  /** Add a car with the id this phone mints. A try after one the box did not confirm keeps the id. */
+  async add(name: string, capacityWh: number): Promise<void> {
+    const id = this.#addingId ?? mintCarId()
+    this.#addingId = id
+    const args: Record<string, unknown> = { id, name: name.trim() }
+    if (capacityWh > 0) args['capacity_wh'] = Math.round(capacityWh)
+    await this.#listOp(NEW_CAR, OP_CAR_ADD, args, false)
+  }
+
+  /** Change what the box knows about a car: what is left out stays. */
+  async update(car: Car, change: { name?: string; capacityWh?: number; sources?: string[] }): Promise<void> {
+    const args: Record<string, unknown> = { id: car.id }
+    if (change.name !== undefined) args['name'] = change.name.trim()
+    if (change.capacityWh !== undefined) args['capacity_wh'] = Math.round(Math.max(0, change.capacityWh))
+    if (change.sources !== undefined) args['sources'] = change.sources
+    if (Object.keys(args).length === 1) return
+    await this.#listOp(car.id, OP_CAR_UPDATE, args, false)
+  }
+
+  /** Remove a car. The box keeps its id as removed, and a session on it becomes a visitor's. */
+  async remove(car: Car): Promise<void> {
+    await this.#listOp(car.id, OP_CAR_REMOVE, { id: car.id }, true)
+  }
+
+  async #listOp(key: string, op: string, args: Record<string, unknown>, removing: boolean): Promise<void> {
+    this.#clear(`edit ${key}`)
+    this.edit = { ...this.edit, [key]: { kind: 'saving' } }
+    let next: Edit
+    try {
+      const r = await this.#site.command(op, args)
+      if (r.state === 'applied') {
+        next = { kind: removing ? 'removed' : 'saved' }
+        if (key === NEW_CAR) this.#addingId = null
+        if (removing) this.cars = this.cars.filter((c) => c.id !== key)
+      } else {
+        next = r.state === 'unconfirmed'
+          ? { kind: 'failed', help: 'FTW received it but has not confirmed the result yet.' }
+          : { kind: 'failed', help: listRefusal(r) }
+      }
+    } catch (err) {
+      next = { kind: 'failed', help: failure(err) }
+    }
+    this.edit = { ...this.edit, [key]: next }
+    if (next.kind !== 'failed') {
+      this.#later(`edit ${key}`, DONE_SHOWN_MS, () => {
+        const { [key]: _gone, ...rest } = this.edit
+        this.edit = rest
+      })
+    }
+    await this.loadCars().catch(() => {})
+    if (removing) await this.loadpoints.loadChargers().catch(() => {})
+  }
+
+  #clear(key: string): void {
+    const t = this.#clears.get(key)
+    if (t) clearTimeout(t)
+    this.#clears.delete(key)
+  }
+
+  #later(key: string, ms: number, run: () => void): void {
+    this.#clear(key)
+    this.#clears.set(key, setTimeout(() => {
+      this.#clears.delete(key)
+      run()
+    }, ms))
   }
 
   /**

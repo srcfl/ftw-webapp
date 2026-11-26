@@ -157,6 +157,8 @@ export function carRefusal(r: CmdResult): string {
     case 'E_UNAVAILABLE':
       if (r.error.args?.['subsystem'] === 'cars') return 'Your box does not keep cars yet. It may need an update.'
       return refusal(r)
+    case 'E_DUPLICATE': return 'Another car already has that VIN or tag.'
+    case 'E_CAP_EXCEEDED': return 'FTW keeps at most 32 cars.'
     default: return refusal(r)
   }
 }

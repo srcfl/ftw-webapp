@@ -93,6 +93,9 @@ export function roleHasScope(role: string, scope: string): boolean {
 /** The scope the box checks for OP_SET_MODE. */
 export const SCOPE_MODE_WRITE: Scope = 'ftw.mode.write'
 
+/** The scope the box checks for the car list's ops: car.add, car.update, car.remove. */
+export const SCOPE_CARS_WRITE: Scope = 'ftw.cars.write'
+
 /** The scope the box checks for OP_SITE_TIME_ZONE_PROPOSE. */
 export const SCOPE_SETUP_WRITE: Scope = 'ftw.setup.write'
 
