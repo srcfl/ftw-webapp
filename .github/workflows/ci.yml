@@ -157,23 +157,20 @@ jobs:
           fi
           echo "decoder is its own chunk: $(gzip -c dist/assets/jsQR-*.js | wc -c | tr -d ' ') bytes gzip, fetched on demand"
 
-      # The price chart is 10.4 kB gzip against about 15 kB of headroom, so a
-      # static import would pass the budget above while spending most of what
-      # is left — on a screen many opens never reach. The comment in
-      # Plan.svelte says it is fetched on demand; this is what makes that
-      # comment true rather than a hope.
-      - name: Price chart stays out of the launch bundle
+      # The Plan tab (the dial, the lanes, the lines and the mode sheet) is
+      # the rest of a glance, not the path to a reading. Plan.svelte fetches
+      # PlanPage.svelte on demand; this is what makes that comment true rather
+      # than a hope. It replaced the price chart's guard when the iPhone's
+      # Plan retired the <ftw-price-chart> element from the tab.
+      - name: Plan page stays out of the launch bundle
         run: |
-          if ! ls dist/assets/ftw-price-chart-*.js >/dev/null 2>&1; then
-            echo "no separate chart chunk — it was inlined somewhere"
+          if ! ls dist/assets/PlanPage-*.js >/dev/null 2>&1; then
+            echo "no separate Plan page chunk — it was inlined somewhere"
             exit 1
           fi
-          # The component's own prose, not ours. Grepping for the element name
-          # would match the tag in Plan.svelte's template, which lives in the
-          # entry bundle by design and says nothing about where the component
-          # ended up.
-          if grep -l "Cheapest 2 h" dist/assets/index-*.js >/dev/null 2>&1; then
-            echo "the chart reached the entry bundle; keep the import dynamic"
+          # The mode sheet's own heading, which only the Plan page draws.
+          if grep -l "How your home is run" dist/assets/index-*.js >/dev/null 2>&1; then
+            echo "the Plan page reached the entry bundle; keep the import dynamic"
             exit 1
           fi
-          echo "chart is its own chunk: $(gzip -c dist/assets/ftw-price-chart-*.js | wc -c | tr -d ' ') bytes gzip, fetched on demand"
+          echo "Plan page is its own chunk: $(gzip -c dist/assets/PlanPage-*.js | wc -c | tr -d ' ') bytes gzip, fetched on demand"
