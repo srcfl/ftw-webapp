@@ -34,6 +34,9 @@
   .label {
     font-family: var(--mono);
     font-size: 12px;
+    font-weight: 500;
     letter-spacing: 0.05em;
+    color: var(--fg-muted);
+    line-height: 1;
   }
 </style>

@@ -10,10 +10,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { RelayServer } from '../../../relay/src/server.ts'
-import { RelayCarrier, BACKOFF_CAP_MS } from './relay'
+import { RelayCarrier, BACKOFF_CAP_MS, CLOSE_BUSY } from './relay'
 import { rendezvousHandle } from './rendezvous'
 import { TestPeer, waitFor } from '../../../tests/support/relay-harness.ts'
-import type { CarrierStatus } from './carrier'
+import { BUSY_REASON, type CarrierStatus } from './carrier'
+import { Session } from '$lib/protocol/session'
 import { linkCounters, resetLinkCounters } from '$lib/perf/link'
 
 const SECRET = new Uint8Array(32).fill(11)
@@ -223,11 +224,48 @@ class StubSocket {
   frame(): void {
     this.onmessage?.({ data: new Uint8Array(8).buffer })
   }
-  drop(): void {
+  drop(code = 1006): void {
     this.readyState = 3
-    this.onclose?.({ code: 1006, reason: '' })
+    this.onclose?.({ code, reason: '' })
   }
 }
+
+/* The relay closes with 4429 when the home already has as many phones
+ * watching as it serves. The session keeps that fact, so the status line
+ * can say FTW BUSY rather than that the box cannot be reached, and lets it
+ * go once a carrier opens. */
+describe('a full relay', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    StubSocket.all = []
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('turns this phone away as busy until a join gets through', () => {
+    const carrier = new RelayCarrier({
+      url: 'ws://relay.invalid',
+      secret: SECRET,
+      WebSocketImpl: StubSocket as unknown as typeof WebSocket,
+      random: () => 1,
+    })
+    const session = new Session({ build: 'test' })
+    session.connect(carrier)
+
+    StubSocket.all.at(-1)!.drop(CLOSE_BUSY)
+    expect(carrier.status).toMatchObject({ phase: 'closed', reason: BUSY_REASON })
+    expect(session.state).toMatchObject({ phase: 'failed', busy: true })
+
+    // Still trying: the next dial goes out on the backoff, and gets in.
+    vi.advanceTimersByTime(500)
+    StubSocket.all.at(-1)!.accept()
+    expect(session.state).toMatchObject({ phase: 'handshaking', busy: false })
+
+    // Any other close is not busy.
+    StubSocket.all.at(-1)!.drop()
+    expect(session.state).toMatchObject({ phase: 'failed', busy: false })
+    carrier.close()
+  })
+})
 
 describe('backing off from a relay that accepts and then drops', () => {
   beforeEach(() => {

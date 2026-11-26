@@ -67,6 +67,8 @@ export function readingsWords(r: {
   phase: SessionPhase
   waitMs: number
   noCarrier: boolean
+  /** A full relay turned this phone away; see SessionState.busy. */
+  busy?: boolean
   lastReadingMs: number | null
   zone?: string | null
 }): string {
@@ -90,6 +92,7 @@ export function readingsWords(r: {
   if (r.phase === 'terminated') return 'Access ended'
   if (r.phase === 'booting') return 'Your box is starting'
   const reaching = !r.noCarrier && ['idle', 'handshaking', 'subscribing', 'failed'].includes(r.phase)
+  if (reaching && r.busy) return 'FTW is busy'
   if (reaching && r.waitMs < REACHING_FOR_MS) {
     if (r.phase === 'failed') return 'Reconnecting to your box'
     if (r.phase === 'subscribing') return 'Waiting for live readings'

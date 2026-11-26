@@ -24,7 +24,7 @@
  * See relay/README.md for what sits at the other end.
  */
 
-import { CarrierBase, type Carrier, type CarrierStatus } from './carrier'
+import { BUSY_REASON, CarrierBase, type Carrier, type CarrierStatus } from './carrier'
 import { currentEpoch, rendezvousHandle } from './rendezvous'
 import type { CarrierState } from '$lib/protocol/types'
 import { addLinkCount, markLinkPhase } from '$lib/perf/link'
@@ -348,7 +348,7 @@ function closeReason(code: number): string {
     case CLOSE_ROTATED:
       return 'rendezvous rotated'
     case CLOSE_BUSY:
-      return 'relay is busy'
+      return BUSY_REASON
     case CLOSE_BAD_JOIN:
       return 'relay rejected the join'
     default:

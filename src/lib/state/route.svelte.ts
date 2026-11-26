@@ -59,6 +59,11 @@ function tabHash(route: Route): string {
   return route === 'now' ? '' : `#/${route === 'home' ? SETTINGS : route}`
 }
 
+/** This document with another hash. */
+function address(hash: string): string {
+  return location.pathname + location.search + hash
+}
+
 export class Router {
   current = $state<Route>('now')
   /** The page over the tab. The tab underneath stays the one it came from,
@@ -79,7 +84,8 @@ export class Router {
     const onHashChange = () => {
       const page = pageOf(location.hash)
       if (page) {
-        this.#pushed = this.page === null
+        // A second event for the page already open changes nothing.
+        if (page !== this.page) this.#pushed = this.page === null
         this.page = page
         this.current = homeTab(page) ?? this.current
         return
@@ -102,14 +108,28 @@ export class Router {
       history.back()
       return
     }
-    history.replaceState(null, '', location.pathname + location.search + tabHash(this.current))
+    history.replaceState(null, '', address(tabHash(this.current)))
     this.page = null
   }
 
+  /**
+   * A tab tap. It closes a page over the tab, and the page leaves the
+   * browser's history with it, so back from the new tab goes to the tab the
+   * page was opened over and never finds the page under the new one. A tap
+   * on the tab under the page is back.
+   */
   go(route: Route): void {
+    if (this.page && route === this.current) {
+      this.back()
+      return
+    }
     // Through the hash rather than straight to the field, so the back button
     // and a shared link both land where the user expects.
-    location.hash = tabHash(route)
+    if (this.page && this.#pushed) location.replace(address(tabHash(route) || '#'))
+    else {
+      if (this.page) history.replaceState(null, '', address(tabHash(this.current)))
+      location.hash = tabHash(route)
+    }
     this.current = route
     this.page = null
     this.#pushed = false

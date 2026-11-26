@@ -282,8 +282,8 @@
           {/if}
         </span>
         <!-- The wire's sign convention is right for the wire and wrong for a
-             person. Never a minus sign; a direction word instead, set in the
-             shared .label grammar like every other small caps word here. -->
+             person. Never a minus sign; a direction word instead, set as a
+             .label like every other small caps word here. -->
         <span class="label">
           {#if watts === null}
             no reading
@@ -322,6 +322,19 @@
 </section>
 
 <style>
+  /* The small mono capitals FTW's on-box UI calls a label. First, so a
+     rule below that names the same element wins, as it did when this was
+     global. */
+  .label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    line-height: 1;
+  }
+
   .history {
     display: flex;
     flex-direction: column;
@@ -405,8 +418,7 @@
 
   /* The direction word, under its number. The chart never shows a minus
      sign; this is what carries the sign convention instead. The word itself
-     follows the shared .label grammar from base.css; placement and dimming
-     are all this chart adds. */
+     is a .label; placement and dimming are all this chart adds. */
   .ytick em {
     display: block;
     font-style: normal;

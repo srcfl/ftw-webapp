@@ -218,7 +218,7 @@ export function deviceKind(row: Pick<ControlFeedback, 'kind'>): string {
 
 /** What the line reads off the site store. SiteStore has this shape. */
 export interface SiteView {
-  session: Pick<SessionState, 'phase' | 'fields' | 'boot' | 'dispatchBlockedBy' | 'sources' | 'modes' | 'box' | 'heardFromBox'>
+  session: Pick<SessionState, 'phase' | 'fields' | 'boot' | 'dispatchBlockedBy' | 'sources' | 'modes' | 'box' | 'heardFromBox' | 'busy'>
   /** How the readings on screen reach the phone; a carrier only once it delivered one. */
   carrier: CarrierState
   srcState: SourceState
@@ -248,11 +248,15 @@ export const REACHING_FOR_MS = 20_000
 
 const CONNECTED: ReadonlySet<CarrierState> = new Set(['relay', 'webrtc', 'tunnel', 'cloud'])
 
-/** The band's tone: live, connected but stale, still reaching, or lost. */
-export function freshnessTone(site: SiteView, noCarrier: boolean): 'live' | 'stale' | 'reaching' | 'lost' {
+/** The band's tone: live, connected but stale, still reaching, turned
+ *  away by a full relay, or lost. */
+export function freshnessTone(site: SiteView, noCarrier: boolean): 'live' | 'stale' | 'reaching' | 'busy' | 'lost' {
   const phase = site.session.phase
   if (CONNECTED.has(site.carrier)) return site.srcState === 'live' ? 'live' : 'stale'
   const reaching = !noCarrier && ['idle', 'handshaking', 'subscribing', 'failed', 'booting'].includes(phase)
+  // The relay serves as many phones for this home as it can. Said for as
+  // long as it lasts, since waiting longer does not make it a fault.
+  if (reaching && site.session.busy) return 'busy'
   const longWait = reaching && phase !== 'booting' && site.connectionWaitMs >= REACHING_FOR_MS
   return reaching && !longWait ? 'reaching' : 'lost'
 }
@@ -275,7 +279,7 @@ export function statusFacts(site: SiteView, phone: PhoneView): Facts {
   else if (live) reach = 'live'
   else {
     const tone = freshnessTone(site, phone.noCarrier)
-    reach = tone === 'live' || tone === 'stale' ? 'settled' : tone === 'reaching' ? 'connecting' : phone.online ? 'cantReach' : 'offline'
+    reach = tone === 'live' || tone === 'stale' ? 'settled' : tone === 'reaching' ? 'connecting' : tone === 'busy' ? 'busy' : phone.online ? 'cantReach' : 'offline'
   }
   let asOfMs: number | null = null
   if (reach !== 'live' && reach !== 'demo' && s.fields.size > 0) {

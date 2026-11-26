@@ -107,23 +107,9 @@ button {
   font-feature-settings: 'tnum' 1;
 }
 
-/* The label grammar shared with FTW's on-box UI. */
-.label {
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-muted);
-  line-height: 1;
-}
-
-.card {
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--pad-card);
-}
+/* No class a component might pick for itself is styled here. A global
+   .label and .card once restyled every component that named something
+   label or card; each now lives with the component that draws it. */
 
 .sr-only {
   position: absolute;

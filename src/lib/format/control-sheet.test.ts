@@ -42,6 +42,13 @@ describe('how the readings reach this phone', () => {
     expect(readingsWords({ ...cached, phase: 'terminated' })).toBe('Access ended')
     expect(readingsWords({ ...cached, phase: 'booting' })).toBe('Your box is starting')
   })
+
+  it('says FTW is busy while a full relay turns this phone away, however long', () => {
+    const turnedAway = { ...at, carrier: 'none' as const, srcState: 'stale' as const, phase: 'failed' as const, busy: true }
+    expect(readingsWords({ ...turnedAway, waitMs: 3_000 })).toBe('FTW is busy')
+    expect(readingsWords({ ...turnedAway, waitMs: 60_000 })).toBe('FTW is busy')
+    expect(readingsWords({ ...turnedAway, carrier: 'relay', srcState: 'live' })).toBe('Live via encrypted relay')
+  })
 })
 
 describe("the mode's name", () => {

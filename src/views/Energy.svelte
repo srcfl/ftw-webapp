@@ -255,6 +255,19 @@
 {/if}
 
 <style>
+  /* The small mono capitals FTW's on-box UI calls a label. First, so a
+     rule below that names the same element wins, as it did when this was
+     global. */
+  .label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    line-height: 1;
+  }
+
   .energy {
     display: flex;
     flex-direction: column;
