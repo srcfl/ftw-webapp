@@ -105,5 +105,8 @@ export const CAP_CLOUD_TUN = 'cloud.tun'
 /** The capability a box offers when a charger is among its resources. */
 export const CAP_DER_EV = 'der.ev'
 
+/** The box keeps cars apart from chargers and answers the car ops (docs/cars.md in srcfl/ftw). */
+export const CAP_DER_CAR = 'der.car'
+
 /** The box's own API over the session. Absent hides every view that needs it. */
 export const CAP_API_PASSTHROUGH = 'api.passthrough'

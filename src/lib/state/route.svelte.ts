@@ -12,8 +12,17 @@
 export type Route = 'now' | 'plan' | 'history' | 'home'
 
 /** A page pushed over a tab, as the iPhone pushes one onto a tab's stack:
- *  the electricity price, opened from Now, Plan or History. */
-export type Page = 'price'
+ *  the electricity price, opened from Now, Plan or History, and the car,
+ *  opened from Now. */
+export type Page = 'price' | 'car'
+
+const PAGES: Page[] = ['price', 'car']
+
+/** The tab a page belongs to, or null for one that stays over whichever
+ *  tab opened it. The car is Now's, as on the iPhone. */
+function homeTab(page: Page): Route | null {
+  return page === 'car' ? 'now' : null
+}
 
 const ROUTES: Route[] = ['now', 'plan', 'history', 'home']
 
@@ -39,7 +48,8 @@ function fromHash(hash: string): Route {
 
 /** The page an address opens over its tab, or null. */
 export function pageOf(hash: string): Page | null {
-  return hash.replace(/^#\/?/, '').split(/[?/]/)[0] === 'price' ? 'price' : null
+  const name = hash.replace(/^#\/?/, '').split(/[?/]/)[0]
+  return PAGES.find((p) => p === name) ?? null
 }
 
 /** The tab's address: Now is the bare app. */
@@ -59,6 +69,7 @@ export class Router {
     if (typeof location === 'undefined') return
     this.page = pageOf(location.hash)
     if (!this.page) this.current = fromHash(location.hash)
+    else this.current = homeTab(this.page) ?? this.current
   }
 
   /** Returns a teardown, so a component can own the listener. */
@@ -68,6 +79,7 @@ export class Router {
       if (page) {
         this.#pushed = this.page === null
         this.page = page
+        this.current = homeTab(page) ?? this.current
         return
       }
       this.page = null

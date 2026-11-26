@@ -283,6 +283,11 @@ describe('the Now screen', () => {
     // Facts, not a sentence: no headline over the ring, no card above it.
     expect(document.querySelector('.headline')).toBeNull()
     expect(document.body.textContent).not.toMatch(/Car connected|Check charging/)
+    // A tap opens the car's own page at its charger, not a sheet over Now.
+    row()!.click()
+    expect(location.hash).toBe('#/car?charger=carport')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    location.hash = ''
     site.destroy()
   })
 
