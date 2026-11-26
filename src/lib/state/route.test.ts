@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { pageOf, routeIndex, Router } from './route.svelte'
 
 /* The shell reads slide direction from this ordering, so the numbers have to
@@ -118,13 +118,12 @@ describe('Router', () => {
       expect(router.page).toBe('node/grid')
       const depth = history.length
       router.go('plan')
-      await settled()
-      expect(location.hash).toBe('#/plan')
+      await vi.waitFor(() => expect(location.hash).toBe('#/plan'))
       // The page's entry became Plan's.
       expect(history.length).toBe(depth)
       history.back()
-      await settled()
-      expect(location.hash).toBe('#/history')
+      // Back lands as a task, not in the same turn as the tap.
+      await vi.waitFor(() => expect(location.hash).toBe('#/history'))
       expect(router.page).toBeNull()
       expect(router.current).toBe('history')
     } finally {
@@ -162,11 +161,9 @@ describe('Router', () => {
     const stop = router.listen()
     try {
       router.go('plan')
-      await settled()
-      expect(location.hash).toBe('#/plan')
+      await vi.waitFor(() => expect(location.hash).toBe('#/plan'))
       history.back()
-      await settled()
-      expect(location.hash).toBe('')
+      await vi.waitFor(() => expect(location.hash).toBe(''))
       expect(router.page).toBeNull()
       expect(router.current).toBe('now')
     } finally {
