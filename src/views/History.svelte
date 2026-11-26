@@ -42,6 +42,8 @@
     type DayNode,
   } from '$lib/format/day'
   import { priceDay, priceDayShape } from '$lib/format/price-day'
+  import { applyChoice } from '$lib/format/price-shown'
+  import { priceShown } from '$lib/state/price-shown.svelte'
   import { barSpark, emptySpark, lineSpark, priceSpark, type Spark } from '$lib/ui/spark'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
   import type { Prices } from '$lib/protocol/messages'
@@ -133,6 +135,7 @@
     async () => {
       const fromMs = midnight
       const wire = await site.prices({ fromMs, toMs: nextMidnight(fromMs) })
+      priceShown.heard(wire)
       prices = { ...wire, fromMs }
     }
   )
@@ -224,7 +227,9 @@
     if (!prices || prices.fromMs !== midnight) {
       return { line: priceDayShape(currency), note: null as string | null, known: false, spark: priceSpark([]) }
     }
-    const d = priceDay(prices.slots, midnight, dayEnd, currency, (ms) => clock(ms))
+    // In the price this device chose to show, as every price in the app.
+    const slots = applyChoice(prices.slots, priceShown.choice, prices.vatPermille)
+    const d = priceDay(slots, midnight, dayEnd, currency, (ms) => clock(ms))
     return { line: d.line, note: d.note, known: true, spark: priceSpark(d.bars) }
   })
 
@@ -254,8 +259,9 @@
     if (!EvPanel) void import('./EvPanel.svelte').then((m) => (EvPanel = m.default))
   }
 
+  /** The price, on today midnight to midnight, as the row draws it. */
   function openPrices(): void {
-    location.hash = '#/plan'
+    location.hash = '#/price?today'
   }
 
   // ---- Longer periods ------------------------------------------------------
