@@ -66,6 +66,7 @@
   import Receipt from '$lib/ui/Receipt.svelte'
   import Row from '$lib/ui/Row.svelte'
   import GoalSheet from './GoalSheet.svelte'
+  import { wideWindow } from '$lib/ui/pane.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
 
   interface Props {
@@ -424,7 +425,7 @@
       <!-- Plan · Charge now · Pause, always in these places. The one the box
            reports is in ink; the one asked for turns while it travels. -->
       <div class="bar">
-        <div class="hold" role="group" aria-label="Charging">
+        <div class="hold" class:wide={wideWindow.current} role="group" aria-label="Charging">
           {#each HOLD_CHOICES as h (h.choice)}
             {@const chosen = asked === null && current === h.choice}
             {@const waiting = asked === h.choice}
@@ -462,7 +463,10 @@
   .page {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: 640px;
     min-height: 100%;
+    margin-inline: auto;
     padding: 0 var(--space-4);
   }
 
@@ -822,6 +826,14 @@
     font-weight: 600;
     white-space: nowrap;
     transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+  }
+
+  /* A window wider than high: each button one line, its icon beside its
+     name, so the bar leaves the car in view. */
+  .hold.wide button {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 44px;
   }
 
   .hold button.chosen {

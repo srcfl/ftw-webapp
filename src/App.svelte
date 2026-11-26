@@ -9,6 +9,7 @@
   import { onMount, tick, untrack, type ComponentProps } from 'svelte'
   import HomeBar from '$lib/ui/HomeBar.svelte'
   import InstallHint from '$lib/ui/InstallHint.svelte'
+  import { wideWindow } from '$lib/ui/pane.svelte'
   import SourceNotice from '$lib/ui/SourceNotice.svelte'
   import Now from '$views/Now.svelte'
   import Plan from '$views/Plan.svelte'
@@ -732,7 +733,7 @@
   }
 </script>
 
-<div class="app">
+<div class="app" class:wide={wideWindow.current}>
   <!-- Each tab's title with the status line under it, as on the iPhone. Not
        while the pairing screen is up: the readings it would date are not on
        screen, and this phone is being pointed at a box rather than reading
@@ -991,19 +992,26 @@
      reserves the home indicator, and <body> only paints the backstop.
 
      This is a phone-shaped app. On a tablet or desktop the shell keeps that
-     shape as one centred column — both insets pin the box and the auto
-     margins split what is left of the 34rem cap. Everything inside inherits
-     the cap, so the band above main and the tab bar below it need no rule
-     of their own; body paints the same surface behind the margins. */
+     shape as one centred column of the iPhone's readable width — both
+     insets pin the box and the auto margins split what is left of the cap.
+     Everything inside inherits the cap, so the band above main and the tab
+     bar below it need no rule of their own; body paints the same surface
+     behind the margins. A window wider than it is high takes the whole
+     width, as the iPhone app does on an iPad on its side: Now stands its
+     flow and plan side by side, and each other view keeps its own column. */
   .app {
     position: fixed;
     inset: 0;
-    max-width: 34rem;
+    max-width: 640px;
     margin-inline: auto;
     display: flex;
     flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     background: var(--surface);
+  }
+
+  .app.wide {
+    max-width: none;
   }
 
   main {
@@ -1092,6 +1100,7 @@
      indicator because that is where the phone puts its own. */
   nav {
     display: flex;
+    justify-content: center;
     gap: var(--space-1);
     /* Pinned to the bottom of the shell whatever happens above it. `main`
        already grows to fill, so this is a belt: if anything ever stops it
@@ -1115,8 +1124,10 @@
     background: var(--surface);
   }
 
+  /* A wide shell keeps the buttons a thumb's width, in the middle. */
   nav button {
     flex: 1;
+    max-width: 10rem;
     display: grid;
     justify-items: center;
     gap: 2px;

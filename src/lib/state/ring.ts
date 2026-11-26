@@ -314,6 +314,16 @@ export function ringGeometry(width: number, height: number, label: number, label
 }
 
 /**
+ * The height a home's shape needs on Now: the four corners fit the floor,
+ * while a node on the axis stacks over or under the least ring. The
+ * iPhone's FlowPlan.least.
+ */
+export function flowLeast(nodes: readonly RingNode[], label = labelHeight()): number {
+  const axis = nodes.some((n) => onAxis(ringSpot(n, nodes)))
+  return axis ? Math.max(232, Math.ceil(2 * (clearance(LEAST_RING, 0) + label))) : 232
+}
+
+/**
  * The flow's height for its width: what the largest ring and its labels
  * need, or the ring alone where the labels sit beside it, from 232 px to
  * 420 px. A function of the width and the home's shape

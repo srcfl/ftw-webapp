@@ -36,16 +36,19 @@
     readingAt?: number | null
     /** A tap on a node, with the scope the box's own hero would send. */
     onopen?: (scope: ControlScope) => void
+    /** The height Now's page gives the flow. Without it, what the largest
+     *  ring and its labels need at this width. */
+    height?: number | null
   }
 
-  let { readings, active = true, readingAt = null, onopen }: Props = $props()
+  let { readings, active = true, readingAt = null, onopen, height: given = null }: Props = $props()
 
   let width = $state(0)
   // jsdom and a first frame before layout have no width; draw a phone's.
   const w = $derived(width > 0 ? width : 360)
   const nodes = $derived(readings.map((r) => r.node))
   const axis = $derived(nodes.some((n) => onAxis(ringSpot(n, nodes))))
-  const height = $derived(flowHeight(w, axis))
+  const height = $derived(given ?? flowHeight(w, axis))
   const labelW = $derived(nodeWidth(w))
   const ring = $derived(ringGeometry(w, height, labelHeight(), labelW, axis))
   const corners = $derived(

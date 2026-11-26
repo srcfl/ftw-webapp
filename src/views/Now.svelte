@@ -3,12 +3,23 @@
   home right now, the car under it, and what comes next. The bar above says
   whether this is now and who controls the home; a screen of facts needs no
   sentence on top. As the iPhone's NowView.
+
+  One page that never scrolls, laid out from the height of the pane
+  (`strip-place.ts`): the car's row and the plan's strip hold the foot, the
+  flow is centred in the room above, and the strip's price row takes a share
+  of what the flow leaves. Each part keeps its size whatever arrives, and
+  the strip keeps its height and place on Plan too. In a window wider than
+  it is high the flow and the plan stand side by side instead. Where the
+  flow would not get its least room, as with zoomed text or a short window,
+  the page scrolls, as the iPhone's does at the accessibility sizes.
 -->
 <script lang="ts">
   import type { ControlScope } from '$lib/format/control-feedback.js'
   import { onMount, untrack } from 'svelte'
   import { flowReadings, flowReadingsFromStatus, withLoadpointEv, type SiteStatus } from '$lib/state/flow'
-  import { ringKey, ringReadings, type RingReading } from '$lib/state/ring'
+  import { flowLeast, ringKey, ringReadings, type RingReading } from '$lib/state/ring'
+  import { CAR_ROW, NOW_LAYOUT, STRIP_PLACE, nowIsPage, stripHeight, stripPlace } from '$lib/format/strip-place'
+  import { Pane, wideWindow } from '$lib/ui/pane.svelte'
   import EnergyRing from './EnergyRing.svelte'
   import NowCarRow from './NowCarRow.svelte'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
@@ -166,6 +177,25 @@
   }
   const hasCar = $derived(ring.some((r) => r.node === 'car'))
 
+  // ---- The page -------------------------------------------------------------
+
+  // From the pane and the home's shape alone, so nothing moves when data
+  // arrives. Plan works out the same place for its strip.
+  let root = $state<HTMLDivElement | null>(null)
+  const pane = new Pane()
+  $effect(() => pane.follow(root))
+  const wide = $derived(wideWindow.current)
+  const column = $derived(pane.height - STRIP_PLACE.foot)
+  const carRow = $derived(hasCar ? CAR_ROW + STRIP_PLACE.carGap : 0)
+  const planLeast = $derived(carRow + stripHeight(NOW_LAYOUT.minPrice, true))
+  const least = $derived(flowLeast(ring.map((r) => r.node)))
+  const place = $derived(
+    !wide && pane.height > 0 && nowIsPage(column, planLeast, least) ? stripPlace(column, planLeast, carRow, least) : null,
+  )
+  // Side by side, the strip takes its tallest price row, as on the iPhone.
+  const priceHeight = $derived(place ? place.price : wide ? NOW_LAYOUT.maxPrice : 112)
+  const flowHeight = $derived(place ? place.now.flow : wide && column > 0 ? column : null)
+
   function closeEv() {
     evOpen = false
     selectedCharger = null
@@ -189,6 +219,7 @@
     statusFresh: boolean
     statusReceivedAt: number | null
     active?: boolean
+    priceHeight?: number
   }> | null>(null)
   $effect(() => {
     if (!active || site.session.fields.size === 0 || Outlook) return
@@ -258,21 +289,33 @@
     </div>
   </section>
 {:else}
-  <div class="flow">
-    <!-- A tap opens the node: the charger's sheet for the car, the node's
-         own page for the rest. Both work while the saved home reconnects. -->
-    <EnergyRing readings={ring} {active} readingAt={site.lastFrameAtMs} onopen={openPlanetControls} />
-    <!-- The car's row comes and goes with the ring's car, from the same nodes. -->
-    {#if hasCar}
-      <div class="car-row">
-        <NowCarRow {site} {live} {active} onopen={openCar} />
-      </div>
-    {/if}
+  <div
+    class="now"
+    class:paged={place !== null}
+    class:wide
+    bind:this={root}
+    style:height={place ? `${pane.height}px` : null}
+  >
+    <div class="flow" style:top={place ? `${place.now.above}px` : null}>
+      <!-- A tap opens the node: the charger's sheet for the car, the node's
+           own page for the rest. Both work while the saved home reconnects. -->
+      <EnergyRing readings={ring} {active} readingAt={site.lastFrameAtMs} onopen={openPlanetControls} height={flowHeight} />
+    </div>
+    <div class="plan" style:top={place ? `${place.planTop}px` : null}>
+      <!-- The car's row comes and goes with the ring's car, from the same nodes. -->
+      {#if hasCar}
+        <div class="car-row">
+          <NowCarRow {site} {live} {active} onopen={openCar} />
+        </div>
+      {/if}
+      {#if Outlook}
+        <Outlook {site} {status} {active} statusFresh={statusLive} {statusReceivedAt} {priceHeight} />
+      {:else}
+        <!-- The strip's room, held until its code arrives. -->
+        <div style:height="{stripHeight(priceHeight, true)}px"></div>
+      {/if}
+    </div>
   </div>
-
-  {#if Outlook}
-    <Outlook {site} {status} {active} statusFresh={statusLive} {statusReceivedAt} />
-  {/if}
 
   {#if evOpen && EvPanel}
     <EvPanel {site} loadpointId={selectedCharger} driverName={selectedDriver} onclose={closeEv} />
@@ -307,12 +350,52 @@
     color: var(--fg-muted);
   }
 
-  .flow {
-    padding: 0 var(--space-3) var(--space-5);
+  /* One column at most the iPhone's readable width; Plan's is the same, so
+     the strip is as wide on both. */
+  .now {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 640px;
+    margin-inline: auto;
+    padding: 0 var(--space-4) var(--space-5);
   }
 
+  .plan {
+    display: flex;
+    flex-direction: column;
+    /* STRIP_PLACE.carGap */
+    gap: 18px;
+  }
+
+  /* CAR_ROW: Plan reserves the same over its strip. */
   .car-row {
-    padding: var(--space-3) var(--space-1) 0;
+    height: 52px;
+  }
+
+  /* The page: each part where strip-place puts it. */
+  .now.paged {
+    position: relative;
+    padding: 0;
+  }
+
+  .paged .flow,
+  .paged .plan {
+    position: absolute;
+    left: var(--space-4);
+    right: var(--space-4);
+  }
+
+  /* Side by side: two columns of the iPhone's width and gap, the flow at
+     the pane's height and the plan centred beside it. */
+  .now.wide {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 640px));
+    justify-content: center;
+    align-items: center;
+    column-gap: 24px;
+    max-width: none;
+    padding: 0 var(--space-4) var(--space-4);
   }
 
   .actions {

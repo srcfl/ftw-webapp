@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  doing, flowHeight, labelHeight, nodeWidth, quantised, quantisedHolding, ringArc, ringFill, ringGeometry, ringKey, ringReadings,
+  doing, flowHeight, flowLeast, labelHeight, nodeWidth, quantised, quantisedHolding, ringArc, ringFill, ringGeometry, ringKey, ringReadings,
   ringSpot, type RingReading,
 } from './ring'
 import { FLOW_IDLE_W, flowReadingsFromStatus, type FlowPlanet, type FlowReadings } from './flow'
@@ -185,6 +185,16 @@ describe('the room it takes', () => {
         expect(g.diameter + 3 * g.thickness, `${width} px, axis ${axis}`).toBeLessThanOrEqual(height)
       }
     }
+  })
+
+  it('needs the floor for four corners, and room over and under the least ring for a node on the axis', () => {
+    expect(flowLeast(['solar', 'battery', 'home', 'grid', 'car'])).toBe(232)
+    const axis = flowLeast(['solar', 'battery', 'home', 'grid'])
+    expect(axis).toBeGreaterThan(232)
+    // At that height the least ring keeps its labels whole.
+    const g = ringGeometry(343, axis, labelHeight(), nodeWidth(343), true)
+    expect(g.diameter).toBeGreaterThanOrEqual(120)
+    expect(g.labelScale).toBe(1)
   })
 
   it('shrinks the labels rather than let them touch the least ring', () => {
