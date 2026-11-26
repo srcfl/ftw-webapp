@@ -119,11 +119,20 @@ describe('what a cold start downloads before it can paint', () => {
     // nothing if the thing being searched is empty or is everything.
     expect(launchPath.length, 'the launch path came out empty').toBeGreaterThan(1000)
     expect(chunks.size, 'the build was never split at all').toBeGreaterThan(3)
-    // Something that must be there: the shell mounts the pairing screen
-    // itself, because a phone with nothing paired has no other screen.
+    // Something that must be there: the shell's own line while it reads
+    // what this phone already knows.
     expect(launchPath, 'the closure missed a chunk the shell imports').toContain(
-      'Connect FTW'
+      'Opening your home'
     )
+  })
+
+  it('does not carry the pairing screen', () => {
+    // A paired phone opens on its home, and that is nearly every launch. The
+    // pairing screen, its scanner and its enrollment are fetched by the shell
+    // the moment it sees nothing is paired, so the one launch that shows the
+    // floor starts loading it at once rather than every launch carrying it.
+    expect(launchPath, 'the pairing screen is on the launch path').not.toContain('Connect FTW')
+    expect(chunkWith('Connect FTW')).toContain('Connect FTW')
   })
 
   it('does not carry the QR encoder', () => {
