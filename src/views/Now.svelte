@@ -5,14 +5,13 @@
   sentence on top. As the iPhone's NowView.
 -->
 <script lang="ts">
-  import { controlForPlanet, type ControlScope } from '$lib/format/control-feedback.js'
+  import type { ControlScope } from '$lib/format/control-feedback.js'
   import { onMount, untrack } from 'svelte'
   import { flowReadings, flowReadingsFromStatus, withLoadpointEv, type SiteStatus } from '$lib/state/flow'
   import { ringKey, ringReadings, type RingReading } from '$lib/state/ring'
   import EnergyRing from './EnergyRing.svelte'
   import NowCarRow from './NowCarRow.svelte'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
-  import LivePanel, { type LiveRole } from './LivePanel.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
   import type { Component } from 'svelte'
 
@@ -171,7 +170,6 @@
     evOpen = false
     selectedCharger = null
     selectedDriver = null
-    proofScope = null
     if (location.hash.startsWith('#/now?charger=')) history.replaceState(null, '', location.pathname + location.search + '#/now')
   }
   let selectedDriver = $state<string | null>(null)
@@ -199,23 +197,18 @@
     })
   })
 
-  /** The live-line sheet for one part of the house, or null. */
-  let liveRole = $state<LiveRole | null>(null)
-  let proofScope = $state<ControlScope | null>(null)
-  const proofRows = $derived(controlForPlanet(status?.control_feedback, proofScope ?? {}))
-
-  const LIVE_ROLES = new Set<string>(['grid', 'pv', 'battery', 'load'])
+  /** Each ring label's own page, as on the iPhone; the car keeps its sheet. */
+  const NODE_PAGE: Record<string, string> = { pv: 'solar', load: 'home', battery: 'battery', grid: 'grid' }
 
   function openPlanetControls(scope: ControlScope) {
-    proofScope = scope
     if (scope.role === 'ev') { selectedCharger = null; selectedDriver = scope.id?.startsWith('agg-') ? null : scope.name ?? null; evOpen = true }
-    else if (scope.role && LIVE_ROLES.has(scope.role) && live) liveRole = scope.role as LiveRole
+    else if (scope.role && NODE_PAGE[scope.role]) location.hash = `#/node/${NODE_PAGE[scope.role]}`
   }
 
   // A newly mounted dialog can still pull the scroller to itself on some
   // WebKits. Hold the house where it was for that frame.
   $effect(() => {
-    if (liveRole === null && !evOpen) return
+    if (!evOpen) return
     const pane = document.querySelector('main')
     if (!pane) return
     const top = pane.scrollTop
@@ -266,9 +259,8 @@
   </section>
 {:else}
   <div class="flow">
-    <!-- A tap opens the node: the charger's sheet for the car, a live line
-         for the rest. It works while the saved home reconnects; the panel
-         shows the progress, then checks what the box can do. -->
+    <!-- A tap opens the node: the charger's sheet for the car, the node's
+         own page for the rest. Both work while the saved home reconnects. -->
     <EnergyRing readings={ring} {active} readingAt={site.lastFrameAtMs} onopen={openPlanetControls} />
     <!-- The car's row comes and goes with the ring's car, from the same nodes. -->
     {#if hasCar}
@@ -284,10 +276,6 @@
 
   {#if evOpen && EvPanel}
     <EvPanel {site} loadpointId={selectedCharger} driverName={selectedDriver} onclose={closeEv} />
-  {/if}
-
-  {#if liveRole}
-    <LivePanel {site} role={liveRole} fields={flowFields} feedback={proofRows} feedbackLive={statusLive} onclose={() => { liveRole = null; proofScope = null }} />
   {/if}
 {/if}
 

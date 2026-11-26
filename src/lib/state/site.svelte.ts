@@ -62,8 +62,10 @@ const STREAM_QUIET_AFTER_MS = 3_000
 /** How long a foreground stream gets to prove its old socket still works. */
 export const FOREGROUND_FRAME_DEADLINE_MS = 2_500
 
-/** How much recent history the live line keeps to open already drawn. */
-const RECENT_WINDOW_MS = 130_000
+/** How much of the stream a node's timeline keeps to draw live at now: the
+ *  iPhone's fifteen minutes, enough to reach back to the box's last closed
+ *  five-minute step. */
+const RECENT_WINDOW_MS = 15 * 60_000
 
 /**
  * The sources behind the readings on the Now view, named by the box.
@@ -109,10 +111,10 @@ export class SiteStore {
 
   /**
    * A short rolling history of the readings the Now view can draw live, kept
-   * while the session streams so a live line opens already drawn rather than
-   * building from a blank right edge. Plain state, not reactive: it is read
-   * once when a panel opens, not watched. Two minutes and change — the live
-   * chart's own window — and capped by time so it cannot grow without bound.
+   * while the session streams so a node's timeline opens with its live
+   * readings already joined to the box's history. Plain state, not reactive:
+   * a page reads it on each frame it draws. Fifteen minutes, and capped by
+   * time so it cannot grow without bound.
    */
   #recent: { t: number; v: Record<number, number> }[] = []
 
@@ -648,10 +650,9 @@ export class SiteStore {
   }
 
   /**
-   * The recent samples for one field, oldest first — what a live line seeds
-   * from so it opens already drawn. Empty before the first frame, and never
-   * a reason to draw: a panel with no seed just starts from the right edge
-   * the way it did before.
+   * The recent samples for one field, oldest first — what a node's timeline
+   * draws at now, over the box's stored steps. Empty before the first frame,
+   * and never a reason to draw: a page with none shows the history alone.
    */
   recentField(fid: number): { t: number; v: number }[] {
     const out: { t: number; v: number }[] = []
