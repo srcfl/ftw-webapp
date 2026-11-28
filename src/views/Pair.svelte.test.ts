@@ -568,4 +568,57 @@ describe('the FTW Cloud terms at pairing', () => {
     expect(owesGrant(siteId), 'the box is owed the grant pairing accepted').toBe(true)
     expect(screen.queryByRole('button', { name: /accept/i }), 'a second question').toBeNull()
   })
+
+  it('says so beside the ways to pair again from a saved home, and accepts for the new one', async () => {
+    mock = installMockAuthenticator()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true })
+    try {
+      // A phone with a key and a home: the screen opens on "Welcome back".
+      const vault = openVaultStore()
+      await deviceKey(vault, await enrollWrappingKey(vault))
+      const database = await db()
+      await database.put('sites', {
+        siteId: 'aaaabbbbccccdddd',
+        label: 'Home',
+        cloudHome: 'fjzyr67buzpyncqmjliwgezvde',
+        boxStaticKey: new Uint8Array(32).fill(7),
+        rendezvousSecret: new Uint8Array(32).fill(9),
+        addedAtMs: 1,
+        lastSeenAtMs: 1,
+      } satisfies StoredSite)
+      const onPaired = vi.fn()
+      render(Pair, { props: { onPaired } })
+
+      await screen.findByRole('heading', { name: /welcome back/i })
+      const scan = screen.getByRole('button', { name: /scan a new pairing qr/i })
+      const paste = screen.getByLabelText(/^pairing link$/i) as HTMLInputElement
+      const [line] = termsLinks()
+      expect(line!.href).toBe('https://ftw.energy/privacy#statistics')
+      expect(scan.compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING, 'the line is not beside the scan').toBeTruthy()
+      expect(paste.compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING, 'the line is not beside the paste').toBeTruthy()
+
+      // Pair again with a new link: the box it names, the line, then Connect.
+      const link = buildEnrollmentUrl({
+        boxStaticPublic: new Uint8Array(32).fill(0xdd),
+        pairingCode: new Uint8Array(16).fill(1),
+        rendezvousSecret: new Uint8Array(32).fill(2),
+        lanHint: '',
+        home: 'fjzyr67buzpyncqmjliwgezvde',
+      })
+      await fireEvent.input(paste, { target: { value: link } })
+      await fireEvent.submit(paste.closest('form')!)
+      await screen.findByRole('heading', { name: /connect to a different box\?/i })
+      expect(termsLinks()).toHaveLength(1)
+      ;(await screen.findByRole('button', { name: /^connect [0-9A-F]{6}$/i })).click()
+      await vi.waitFor(() => expect(onPaired).toHaveBeenCalledOnce())
+
+      const { siteId } = onPaired.mock.calls[0]![0] as { siteId: string }
+      expect(siteId).not.toBe('aaaabbbbccccdddd')
+      const { owesGrant } = await import('$lib/state/cloud-terms')
+      expect(owesGrant(siteId)).toBe(true)
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true })
+    }
+  })
 })

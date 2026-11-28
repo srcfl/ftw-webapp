@@ -9,9 +9,10 @@
  * Pairing leaves this phone owing the box a grant. It pays it the first time
  * it reaches the box as the home's owner: the box's own answer, when the box
  * already runs FTW Cloud on these terms, else one POST /api/cloud/grant with
- * every Cloud scope and the policy. A box too old for these terms, or one
- * that does not answer, keeps the grant owed until a later connection. A
- * viewer owes nothing: only an owner can grant the home's scope.
+ * every Cloud scope and the policy. A box too old for these terms, one whose
+ * Cloud scopes differ from this app's, or one that does not answer or refuses
+ * keeps the grant owed until a later connection; nothing is sent again on the
+ * same one. A viewer owes nothing: only an owner can grant the home's scope.
  */
 
 import { CAP_API_PASSTHROUGH, CAP_CLOUD_LINK, CLOUD_SCOPES } from '$lib/protocol/contract'
@@ -87,6 +88,14 @@ interface StatsPolicy {
   policy?: unknown
   cloud_policy?: unknown
   cloud_includes_statistics?: unknown
+  cloud_scopes?: unknown
+}
+
+/** The box names the same Cloud scopes as this app, no more and no fewer. */
+function sameScopes(listed: unknown): boolean {
+  if (!Array.isArray(listed) || listed.length !== CLOUD_SCOPES.length) return false
+  const box = new Set(listed)
+  return box.size === CLOUD_SCOPES.length && CLOUD_SCOPES.every((scope) => box.has(scope))
 }
 
 /** One grant at a time per home, however often the stream nudges. */
@@ -124,12 +133,14 @@ export async function grantIfDue(
       paid(id, store)
       return 'adopted'
     }
-    // A box that knows other terms gets no grant under these.
+    // A box that knows other terms, or other Cloud scopes, gets no grant
+    // under these: the grant names exactly what the terms say.
     const policy = await callBox<StatsPolicy>(site, { method: 'GET', path: '/api/cloud/stats-policy' })
     if (
       policy?.policy !== STATS_POLICY ||
       policy.cloud_policy !== CLOUD_POLICY ||
-      policy.cloud_includes_statistics !== true
+      policy.cloud_includes_statistics !== true ||
+      !sameScopes(policy.cloud_scopes)
     ) {
       return 'later'
     }

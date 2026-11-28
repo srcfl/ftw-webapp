@@ -44,8 +44,9 @@ terms. The phone then owes the box a grant, and gives it the first time it
 streams from the box as the home's owner (`src/lib/state/cloud-terms.ts`):
 nothing when `GET /api/cloud` says the box already runs Cloud on these terms,
 else one `POST /api/cloud/grant` with every scope in `cloud_scopes` and the
-policy. A viewer grants nothing; a box without `cloud.link`, or one on other
-terms, keeps the grant owed. Statistics come with the terms; the copy has no
+policy. A viewer grants nothing; a box without `cloud.link`, on other terms,
+naming other Cloud scopes, or refusing the POST keeps the grant owed until a
+later connection. Statistics come with the terms; the copy has no
 switch of its own, and turning FTW Cloud off stops both the copy and remote
 access. Sourceful can read that copy; this
 client uses the tunnel for reads,

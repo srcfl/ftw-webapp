@@ -530,6 +530,8 @@
         <summary>Paste a new pairing link</summary>
         {@render pasteLink('Pairing link', false)}
       </details>
+      <!-- A new QR pairs again, and so accepts the terms again. -->
+      {@render termsNote()}
     {/if}
 
     {#if !canOpen}

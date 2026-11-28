@@ -153,6 +153,62 @@ describe('the FTW Cloud terms at pairing', () => {
     site.destroy()
   })
 
+  it('sends nothing when the box names other Cloud scopes than this app', async () => {
+    vi.useFakeTimers()
+    const box = new SimBox({ now: () => Date.now() })
+    const site = await streaming(box)
+    const api = site.api.bind(site)
+    for (const scopes of [[...CLOUD_SCOPES, 'ftw.assets.read'], CLOUD_SCOPES.slice(1), null]) {
+      const policy = {
+        policy: 'ftw-project-stats-2026-10-v3',
+        cloud_policy: CLOUD_POLICY,
+        cloud_includes_statistics: true,
+        ...(scopes ? { cloud_scopes: scopes } : {}),
+      }
+      const spy = vi.spyOn(site, 'api').mockImplementation((req) =>
+        req.path === '/api/cloud/stats-policy'
+          ? Promise.resolve({ status: 200, headers: {}, body: new TextEncoder().encode(JSON.stringify(policy)) })
+          : api(req)
+      )
+      const store = memory()
+      acceptByPairing(HOME, store)
+      expect(await grant(site, store), JSON.stringify(scopes)).toBe('later')
+      expect(spy.mock.calls.some(([req]) => req.method === 'POST'), 'a grant went out').toBe(false)
+      expect(owesGrant(HOME, store)).toBe(true)
+      spy.mockRestore()
+    }
+    expect(box.api.cloud.grants).toBe(0)
+    site.destroy()
+  })
+
+  it('keeps the grant owed after a refused or failed POST, and sends it once', async () => {
+    vi.useFakeTimers()
+    const box = new SimBox({ now: () => Date.now() })
+    const site = await streaming(box)
+    const api = site.api.bind(site)
+    for (const [status, answer] of [
+      [400, '{"error":"grant request: unknown scope"}'],
+      [500, '{"error":"could not save Cloud terms. Try again."}'],
+      [503, '{"error":"the box is still starting"}'],
+    ] as const) {
+      const spy = vi.spyOn(site, 'api').mockImplementation((req) =>
+        req.method === 'POST'
+          ? Promise.resolve({ status, headers: {}, body: new TextEncoder().encode(answer) })
+          : api(req)
+      )
+      const store = memory()
+      acceptByPairing(HOME, store)
+      expect(await grant(site, store), String(status)).toBe('later')
+      // A while on the same connection: nothing asks again by itself.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(spy.mock.calls.filter(([req]) => req.method === 'POST'), String(status)).toHaveLength(1)
+      expect(owesGrant(HOME, store)).toBe(true)
+      spy.mockRestore()
+    }
+    expect(box.api.cloud.on).toBe(false)
+    site.destroy()
+  })
+
   it('gives a grant that failed once the box can take it', async () => {
     vi.useFakeTimers()
     const box = new SimBox({ now: () => Date.now() })
