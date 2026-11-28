@@ -5,7 +5,7 @@ import type { AppEnv } from './types.ts'
 // 10 before, kept while an older Cloud may still answer.
 const PUBLIC_FLEET_MINIMUMS = [1, 5, 10]
 const dimensions = ['ftw_versions', 'channels', 'drivers', 'battery_kwh', 'price_zones', 'install_age'] as const
-export interface PublicFleetDay { date: string; reports: number | null }
+export interface PublicFleetDay { date: string; reports: number | null; battery_kwh?: Record<string, number> }
 export interface PublicFleetFeed { schema: 'ftw.fleet-public/1'; minimum: number; meaning: string; observed_at: string; days: PublicFleetDay[] }
 export function parseFleet(value: unknown, nowMs: number): PublicFleetFeed {
   const v = value as Record<string, unknown>
@@ -53,4 +53,24 @@ export function installationEstimate(days: PublicFleetDay[], nowMs: number, obse
   const reports=chosen.reduce((n,d)=>n+d!.reports!,0)
   return {state:observedAt && nowMs-Date.parse(observedAt)<=48*3600_000?'estimated':'stale',value:Math.round(reports/7),reports,days:7,window_start:dates[0],window_end:dates.at(-1),observed_at:observedAt,source,
     meaning:'reporting active installations, not all-time installs or people',method:'Reports per complete UTC day, averaged over 7 days. Assumes one successful report per installation per day on average. Opt-outs, offline boxes and failed sends are absent; restarts and test boxes can bias the estimate.'}
+}
+
+// The battery capacity the newest public day's reports name, summed. Since
+// Core v0.163.0 a report gives its battery to the nearest kWh; an older one
+// gives a range, counted at its low end, so the sum is then a floor. These
+// are reports, not homes, and a configured size, not a measured one.
+export function fleetBattery(feed: PublicFleetFeed | null) {
+  const meaning = 'configured battery capacity in one day of reports, not homes'
+  const day = (feed?.days ?? []).filter(d => typeof d.reports === 'number').sort((a, b) => a.date < b.date ? 1 : -1)[0]
+  if (!day || !day.battery_kwh) return { state: 'pending', meaning, date: null, reports: null, kwh: null, floor: false, exact: 0, ranged: 0, none: 0 }
+  let kwh = 0, exact = 0, ranged = 0, none = 0
+  for (const [label, n] of Object.entries(day.battery_kwh)) {
+    if (label === 'none') { none += n; continue }
+    const m = /^(\d{1,4})(-\d{1,4}|\+)?$/.exec(label)
+    if (!m) { ranged += n; continue }
+    kwh += Number(m[1]) * n
+    if (m[2]) ranged += n
+    else exact += n
+  }
+  return { state: 'visible', meaning, date: day.date, reports: day.reports, kwh, floor: ranged > 0, exact, ranged, none }
 }

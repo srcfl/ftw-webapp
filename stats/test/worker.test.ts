@@ -3,7 +3,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index.ts'
 import { collectUsage, parseUsage, usageKeys } from '../src/usage.ts'
-import { installationEstimate, parseFleet, collectFleet } from '../src/fleet.ts'
+import { fleetBattery, installationEstimate, parseFleet, collectFleet } from '../src/fleet.ts'
 import { collectEnergy, energyFields, parseEnergy, type EnergyDay, type PublicEnergyFeed } from '../src/energy.ts'
 import { collectGitHub } from '../src/github.ts'
 import { ingestRelay } from '../src/relay.ts'
@@ -77,8 +77,8 @@ describe('project stats Worker', () => {
     await env.DB.batch(['ftw', 'ftwdb'].flatMap((repo) => [
       env.DB.prepare(`INSERT INTO github_snapshots
         (repo, captured_hour, captured_at, stars, forks, watchers, open_prs, draft_prs,
-         dependency_prs, open_issues, merged_prs_30d, closed_issues_30d, contributors)
-        VALUES (?, ?, ?, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0)`).bind(repo, now, now),
+         dependency_prs, open_issues, merged_prs_30d, closed_issues_30d, contributors, private)
+        VALUES (?, ?, ?, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`).bind(repo, now, now),
       env.DB.prepare(`INSERT INTO github_traffic_daily
         (repo, date, views, unique_visitors, clones, unique_cloners, observed_at)
         VALUES (?, ?, 9, 0, 0, 0, ?)`).bind(repo, now.slice(0, 10), now),
@@ -91,6 +91,25 @@ describe('project stats Worker', () => {
     expect(data.github.totals.stars).toBe(7)
     expect(data.github.totals.views_14d).toBe(9)
     expect(JSON.stringify(data.github)).not.toContain('ftwdb')
+  })
+
+  it('counts reach for open-source repositories only and work for every repository', async () => {
+    const now = new Date().toISOString()
+    const snapshot = (repo: string, stars: number, merged: number, isPrivate: number | null) => env.DB.prepare(`INSERT INTO github_snapshots
+        (repo, captured_hour, captured_at, stars, forks, watchers, open_prs, draft_prs,
+         dependency_prs, open_issues, merged_prs_30d, closed_issues_30d, contributors, private)
+        VALUES (?, ?, ?, ?, 2, 0, 1, 0, 0, 0, ?, 0, 1, ?)`).bind(repo, now, now, stars, merged, isPrivate)
+    const traffic = (repo: string, views: number) => env.DB.prepare(`INSERT INTO github_traffic_daily
+        (repo, date, views, unique_visitors, clones, unique_cloners, observed_at)
+        VALUES (?, ?, ?, 0, 0, 0, ?)`).bind(repo, now.slice(0, 10), views, now)
+    await env.DB.batch([snapshot('ftw', 20, 30, 0), snapshot('ftw-cloud', 1, 12, 1), snapshot('ftw-app', 5, 4, null), traffic('ftw', 9), traffic('ftw-cloud', 40)])
+    const data = await dashboardData({ ...env, GITHUB_REPOS: 'ftw,ftw-cloud,ftw-app' }, false) as Record<string, any>
+    expect(data.coverage.open_source).toEqual(['ftw'])
+    expect(data.coverage.closed_source).toEqual(['ftw-cloud'])
+    expect(data.github.repositories.map((r: Record<string, unknown>) => r['private'])).toEqual([false, true, null])
+    expect(data.github.totals).toMatchObject({ stars: 20, forks: 2, views_14d: 9, merged_prs_30d: 46, open_prs: 3, contributor_identities: 3 })
+    expect(data.github.history.map((r: Record<string, unknown>) => r['repo'])).toEqual(['ftw'])
+    expect(data.github.traffic.map((r: Record<string, unknown>) => r['repo'])).toEqual(['ftw'])
   })
 
   it('opens the private API only after checking the Access signature, issuer and audience', async () => {
@@ -441,6 +460,7 @@ describe('project stats Worker', () => {
           forks_count: 9,
           subscribers_count: 2,
           pushed_at: '2026-08-14T11:00:00Z',
+          private: true,
         })
       }
       if (url.pathname === '/repos/srcfl/ftw/pulls') {
@@ -484,6 +504,7 @@ describe('project stats Worker', () => {
       closed_issues_30d: 5,
       contributors: 2,
       latest_release: 'v1.16.1-beta.22',
+      private: 1,
     })
     expect(calls).toHaveLength(7)
   })
@@ -600,6 +621,7 @@ describe('project stats Worker', () => {
           forks_count: 0,
           subscribers_count: 0,
           pushed_at: null,
+          private: false,
         })
       }
       if (
@@ -645,7 +667,7 @@ it('keeps six-repo snapshots, daily traffic and public Cloud feeds within separa
     if(url.pathname.endsWith('/traffic/clones')) return Response.json({clones:[]})
     if(url.pathname.includes('/traffic/')) return Response.json([])
     if(url.pathname==='/repos/srcfl/ftw/issues' && url.searchParams.get('page')==='1') return Response.json(Array.from({length:100},(_,number)=>({number})))
-    if(url.pathname.split('/').length===4) return Response.json({stargazers_count:0,forks_count:0,subscribers_count:0,pushed_at:null})
+    if(url.pathname.split('/').length===4) return Response.json({stargazers_count:0,forks_count:0,subscribers_count:0,pushed_at:null,private:false})
     return Response.json([])
   })
   const all={...env,GITHUB_REPOS:repos.join(',')}
@@ -921,3 +943,11 @@ it('counts every report when the minimum is one', () => {
   expect(JSON.stringify(view.dimensions.drivers)).toContain('sma_pv@1.1.1')
 })
 
+it('sums the battery the newest public day of reports names, as a floor while old reports give ranges', () => {
+  const day = (date: string, reports: number | null, battery_kwh: Record<string, number>) => ({ date, reports, battery_kwh })
+  const feed = (days: ReturnType<typeof day>[]) => ({ schema: 'ftw.fleet-public/1' as const, minimum: 1, meaning: 'reports, not unique boxes', observed_at: '2026-11-12T09:00:00Z', days })
+  expect(fleetBattery(null)).toMatchObject({ state: 'pending', kwh: null })
+  expect(fleetBattery(feed([day('2026-11-10', 3, { '9': 3 }), day('2026-11-11', 18, { '10': 2, '15-30': 1, '170': 1, '20': 8, '21': 1, '30+': 2, '40': 1, none: 2 })])))
+    .toEqual({ state: 'visible', meaning: 'configured battery capacity in one day of reports, not homes', date: '2026-11-11', reports: 18, kwh: 486, floor: true, exact: 13, ranged: 3, none: 2 })
+  expect(fleetBattery(feed([day('2026-11-11', 2, { '10': 1, '21': 1 }), day('2026-11-12', null, {})]))).toMatchObject({ date: '2026-11-11', kwh: 31, floor: false, exact: 2, ranged: 0 })
+})

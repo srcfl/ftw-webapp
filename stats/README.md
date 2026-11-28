@@ -5,10 +5,15 @@ configured GitHub repositories, reads server-side traffic counts for
 `app.ftw.energy`, polls public FTW Cloud daily reports and usage cells, keeps the retired relay archive, and serves a
 public and a private dashboard at `stats.ftw.energy`.
 
-The public view follows the six active public product repositories: `ftw`,
-`device-drivers`, `ftw-cloud`, `ftw-app`, `ftw-webapp` and `ftw-web`. Private
-repositories, the archived `ftwdb` experiment and the solver demo are outside
-these totals. Release labels name the newest published release among the
+The public view follows six product repositories: `ftw`, `device-drivers`,
+`ftw-cloud`, `ftw-app`, `ftw-webapp` and `ftw-web`. Each snapshot stores
+whether GitHub serves the repository as private (migration 0006). Stars,
+forks and repository traffic count the open-source ones only; pull requests,
+issues and contributors count all six. The page names a private repository
+but never links it, since the link is a 404 to the public. A snapshot taken
+before migration 0006 has no visibility and counts as neither. Other
+repositories, such as Energyplan, the archived `ftwdb` experiment and the
+solver demo are outside these totals. Release labels name the newest published release among the
 latest 100 releases, including beta releases. A new repository appears as
 awaiting collection until its first snapshot arrives; missing data is not zero.
 
@@ -37,14 +42,24 @@ these two report types or treat check-ins as people.
 
 Energy comes from FTW Cloud's anonymous daily energy reports, at
 `/v1/energy/public`. Each box sends one report per closed UTC day: the date
-and six whole-kWh sums. It goes through an independent Oblivious HTTP relay,
-so Cloud never learns which box sent it. Cloud lists a day only once no
+and six whole-kWh sums. Once an independent Oblivious HTTP relay exists it
+goes through it, so Cloud never learns which box sent it. Until then the box
+posts it straight to FTW Cloud, which keeps neither the report nor the
+address (Fredrik, 12 November 2026), from the first Core beta after that
+date. Cloud lists a day only once no
 report may still name it, four days after it ends, and only with at least
 five reports. The Worker parses that feed strictly, keeps the latest copy and
 shows the newest public day and the sum over the public days of the last 30.
 These are reports, not homes; never add them to the hourly usage cells. Once
 Core names the relay, the fleet report takes it too, as a separate message at
 its own time; `/v1/fleet/public` does not change.
+
+The overview's battery capacity sums the battery size each report names on
+the newest public fleet day. Since Core v0.163.0 a report gives it to the
+nearest kWh; an older one gives a range, counted at its low end, and the page
+then shows the sum as a floor. The fleet section shows that day's reports by
+version, integration and price zone. The retired relay's archive shows only
+in the private view, or when Cloud has no public fleet day.
 
 The signed legacy ingest route stays for compatibility. It accepts group
 counters only, never routed frames, room handles, box ids, serials, IP

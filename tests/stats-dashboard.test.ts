@@ -61,6 +61,55 @@ describe('stats dashboard coverage', () => {
     expect(document.getElementById('fleet-source')!.textContent).toContain('retired relay')
   })
 
+  it('names closed repositories without linking them and counts reach from the open ones', async () => {
+    await render(false, {
+      coverage: { repositories: ['ftw', 'ftw-cloud'], open_source: ['ftw'], closed_source: ['ftw-cloud'], pending_repositories: [] },
+      github: { repositories: [{ repo: 'ftw', private: false, stars: 21 }, { repo: 'ftw-cloud', private: true, stars: 1, merged_prs_30d: 47 }], totals: { stars: 21, forks: 24 }, history: [], traffic: [] },
+    })
+    const rows = document.querySelectorAll('#repositories tr')
+    expect(rows[0]!.querySelector('a[href="https://github.com/srcfl/ftw"]')).not.toBeNull()
+    expect(rows[0]!.textContent).toContain('Core · open source')
+    expect(rows[1]!.querySelector('a')).toBeNull()
+    expect(rows[1]!.textContent).toContain('Cloud · closed source')
+    expect(rows[1]!.querySelectorAll('td')[1]!.textContent).toBe('—')
+    expect(rows[1]!.textContent).toContain('47')
+    expect(document.getElementById('overview-forks')!.textContent).toBe('24 forks · 1 open-source repos')
+    expect(document.getElementById('coverage-repos')!.textContent).toContain('Open source: ftw. Closed source: ftw-cloud.')
+    expect(document.querySelector('.hero .eyebrow')!.textContent).not.toBe('OPEN SOURCE ENERGY')
+  })
+
+  it('shows the battery and the current fleet from FTW Cloud daily reports', async () => {
+    await render(false, {
+      fleet_battery: { state: 'visible', date: '2026-11-11', reports: 18, kwh: 486, floor: true, exact: 13, ranged: 3, none: 2 },
+      fleet_current: { observed_at: new Date().toISOString(), days: [
+        { date: '2026-11-10', reports: 15, ftw_versions: {}, drivers: {}, price_zones: {} },
+        { date: '2026-11-11', reports: 18, ftw_versions: { 'v0.163.0-beta.1': 14 }, drivers: { 'easee_cloud@1.4.1': 7, pixii: 2 }, price_zones: { SE3: 11 } },
+      ] },
+    })
+    expect(document.getElementById('overview-battery')!.textContent).toBe('≥ 486')
+    expect(document.getElementById('overview-battery-note')!.textContent).toBe('kWh · 18 reports on 2026-11-11')
+    expect(document.getElementById('battery-method')!.textContent).toContain('counted at its low end')
+    expect(document.getElementById('fleet-title')!.textContent).toBe('Daily fleet reports')
+    expect(document.getElementById('fleet-total')!.textContent).toBe('18')
+    expect(document.getElementById('fleet-source')!.textContent).toContain('FTW Cloud')
+    const chips = [...document.querySelectorAll('#fleet-dimensions .chip')].map((chip) => chip.textContent)
+    expect(chips).toContain('Easee 1.4.1 · 7')
+    expect(chips).toContain('Pixii · 2')
+    expect(chips).toContain('SE3 · 11')
+    expect(chips.some((chip) => chip!.startsWith('v2.'))).toBe(false)
+  })
+
+  it('says why hourly cells and daily energy are still empty', async () => {
+    const now = new Date().toISOString()
+    await render(false, {
+      usage: { state: 'connected', minimum: 20, observed_at: now, window_start: '2026-11-11T09:00:00Z', window_end: '2026-11-12T09:00:00Z', installations: { state: 'withheld', value: null, homes: null }, metrics: {} },
+      energy_reports: { state: 'withheld', stale: false, minimum: 5, observed_at: now, latest: null, window: null },
+    })
+    expect(document.getElementById('usage-note')!.textContent).toContain('Fewer than 20 FTW Cloud homes')
+    expect(document.getElementById('energy-note')!.textContent).toContain('straight to FTW Cloud')
+    expect(document.getElementById('energy-age')!.textContent).not.toBe('Awaiting source')
+  })
+
   it('grades the daily GitHub traffic feed separately from hourly sources', async () => {
     await render()
     const items = [...document.querySelectorAll('#freshness .freshness-item')]
