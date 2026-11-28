@@ -55,6 +55,8 @@ export function readPastedLink(pasted: string): PastedLink {
 function isShortCode(text: string): boolean {
   const hash = text.indexOf('#')
   const code = hash >= 0 && /^https?:\/\//i.test(text) ? text.slice(hash + 1) : text
+  // Two groups of four, as the box shows it, so a few short words are not one.
+  if (!/^[0-9a-z]{4}[ -]?[0-9a-z]{4}$/i.test(code)) return false
   try {
     decodeBoxCode(code)
     return true

@@ -212,6 +212,20 @@ describe('a home already saved on this phone', () => {
     expect(fields).toEqual(['pair-link'])
     expect(document.body.textContent).not.toMatch(/eight characters|type the code/i)
   })
+
+  it('holds the pasted link open while it says what went wrong', async () => {
+    render(Pair, { props: { onPaired: vi.fn() } })
+
+    const field = (await screen.findByLabelText(/^pairing link$/i)) as HTMLInputElement
+    const fold = field.closest('details')!
+    expect(fold.open).toBe(false)
+
+    await fireEvent.input(field, { target: { value: 'not a link' } })
+    await fireEvent.submit(field.closest('form')!)
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not an FTW pairing link/)
+    expect(fold.open, 'the problem folded away out of sight').toBe(true)
+  })
 })
 
 /* The first thing anyone sees, and the two questions it has to answer.
@@ -454,7 +468,12 @@ describe('pairing without a camera', () => {
 
     await paste('http://ftw.local:8080#04HM-ASW9')
 
-    expect(await screen.findByText(/That is a short pairing code/)).toBeTruthy()
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/That is a short pairing code/)
+    // Read out, and tied to the field it is about.
+    const field = screen.getByLabelText(/paste the pairing link/i)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')).toBe(alert.id)
     expect(screen.queryByRole('heading', { name: /connect this box\?/i })).toBeNull()
     expect(onPaired).not.toHaveBeenCalled()
   })

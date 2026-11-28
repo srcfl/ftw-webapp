@@ -239,7 +239,8 @@
         stage = 'intro'
         return
       } else {
-        message = "That didn't work. Try scanning again."
+        // Neutral: this path is reached from a scan and from a pasted link.
+        message = "That didn't work. Try again."
       }
     }
   }
@@ -353,6 +354,8 @@
         autocapitalize="off"
         spellcheck="false"
         placeholder="{APP_ORIGIN}/p#…"
+        aria-invalid={!!pasteProblem}
+        aria-describedby={pasteProblem ? 'pair-link-problem' : undefined}
         bind:value={pasted}
       />
       <button type="submit" class={lead ? 'primary' : 'secondary'} disabled={!pasted.trim()}>
@@ -360,7 +363,7 @@
       </button>
     </div>
     {#if pasteProblem}
-      <p class="problem">{pasteProblem}</p>
+      <p id="pair-link-problem" class="problem" role="alert">{pasteProblem}</p>
     {/if}
   </form>
 {/snippet}
@@ -510,7 +513,9 @@
         <button class="quiet" onclick={startScan}>Scan a new pairing QR</button>
       {/if}
       <p class="hint">Use a new QR from Settings → FTW app if this key no longer works.</p>
-      <details>
+      <!-- Held open while it says what went wrong, so a problem cannot
+           fold away out of sight. -->
+      <details open={!!pasteProblem}>
         <summary>Paste a new pairing link</summary>
         {@render pasteLink('Pairing link', false)}
       </details>

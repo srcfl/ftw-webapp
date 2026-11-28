@@ -63,7 +63,7 @@ describe('a pasted pairing link', () => {
   })
 
   it('refuses words that are not a link, with the same sentence', () => {
-    for (const pasted of ['', '   ', 'hello there', '#not-a-pairing-code']) {
+    for (const pasted of ['', '   ', 'hello there', 'not a link', '#not-a-pairing-code']) {
       const err = refusal(pasted)
       expect(err.help, JSON.stringify(pasted)).toMatch(/not an FTW pairing link/)
     }
