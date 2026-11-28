@@ -1,9 +1,9 @@
 import { saveCollectorRun } from './collector.ts'
 import type { AppEnv } from './types.ts'
 
-// FTW Cloud's anonymous daily energy reports: one report per box and closed
-// UTC day, sent through an independent relay, so Cloud never learns which
-// box sent it. Cloud lists a date only once no report may still name it. A
+// FTW Cloud's daily energy reports: one report per box and closed UTC day,
+// with no box id. No box sends them yet (srcfl/ftw#2112), so its days carry
+// no values. Cloud lists a date only once no report may still name it. A
 // date with fewer than five reports shows null, and so does a sum that
 // between one and four of them had any of. These are reports, not homes.
 export const energyFields = ['pv_generation_kwh', 'grid_import_kwh', 'grid_export_kwh', 'battery_charge_kwh', 'battery_discharge_kwh', 'vehicle_charge_kwh'] as const

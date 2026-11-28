@@ -28,23 +28,26 @@ Cloud; the Worker reads its public view at `/v1/fleet/public`, where every repor
 The installation estimate divides reports from the last seven complete UTC
 days by seven, then rounds to a whole installation. Core normally reports
 once a day. Missing or privacy-withheld days hide the estimate; stale source
-data is marked. Opt-outs, offline boxes, failed sends, restarts and test boxes
+data is marked. Boxes with FTW Cloud off, offline boxes, failed sends, restarts and test boxes
 can change it. It estimates active reporting installations, not people or
 all installations ever made. Cloud holds imported relay history, so the page
 uses the Cloud view in place of the archive and never adds them together. The separate usage
 policy below supplies installation, capacity and energy cells. Never merge
 these two report types or treat check-ins as people.
 
-Energy comes from FTW Cloud's anonymous daily energy reports, at
-`/v1/energy/public`. Each box sends one report per closed UTC day: the date
-and six whole-kWh sums. It goes through an independent Oblivious HTTP relay,
-so Cloud never learns which box sent it. Cloud lists a day only once no
-report may still name it, four days after it ends, and only with at least
-five reports. The Worker parses that feed strictly, keeps the latest copy and
-shows the newest public day and the sum over the public days of the last 30.
-These are reports, not homes; never add them to the hourly usage cells. Once
-Core names the relay, the fleet report takes it too, as a separate message at
-its own time; `/v1/fleet/public` does not change.
+Statistics are part of FTW Cloud's terms (srcfl/ftw#2112). Only a box with
+FTW Cloud on sends them; a box without Cloud sends nothing. Its daily fleet
+report carries no box id and goes straight to FTW Cloud's `/v1/fleet`, which
+sees the box's address while the request is open.
+
+Energy comes from FTW Cloud's daily energy reports, at `/v1/energy/public`:
+one report per box and closed UTC day, the date and six whole-kWh sums, with
+no box id. No box sends them yet, so the feed lists days with no values.
+Cloud lists a day only once no report may still name it, four days after it
+ends, and only with at least five reports. The Worker parses that feed
+strictly, keeps the latest copy and shows the newest public day and the sum
+over the public days of the last 30. These are reports, not homes; never add
+them to the hourly usage cells.
 
 The relay's ingest route is gone. What it stored stays, read-only, until
 the retention rules below remove it.
@@ -138,9 +141,8 @@ stale and privacy-withheld values remain distinct from zero.
 
 The paired Core and Cloud changes implement policy
 `ftw-project-stats-2026-10-v2`. Statistics are included for all Cloud users
-under updated Cloud terms. Local users receive a separate Yes/No question,
-with Yes suggested and no upload before an answer. Earlier choices do not
-accept the new scope. Cloud must also advertise the exact
+under the current Cloud terms; a box without Cloud sends nothing, and there
+is no separate question. Cloud must also advertise the exact
 policy after the C8 DPIA review. An HTTP 503 with `FTW-Statistics-State: disabled`
 is an expected waiting state, not a collector failure. Until those changes are deployed
 and boxes report, the page shows an awaiting-source state. The public view
