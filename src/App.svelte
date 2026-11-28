@@ -17,6 +17,7 @@
   import { Router, routeIndex, type Route } from '$lib/state/route.svelte'
   import { NODE_TITLE } from '$lib/state/ring'
   import { checkForAppUpdate } from '$lib/pwa/service-worker.svelte'
+  import { grantIfDue, owesGrant } from '$lib/state/cloud-terms'
 
   // Replaced wholesale when someone signs out. `$state.raw` rather than
   // `$state`, because what changes is which store the views read, never a
@@ -350,6 +351,23 @@
 
   /** This phone is pointed at a home, whether or not one has painted yet. */
   const hasHome = $derived(demoActive || site.paired || siteId !== null)
+
+  /**
+   * Pairing accepted the FTW Cloud terms, as the line under the pair action
+   * says. The box gets its grant the first time this phone reaches it as the
+   * home's owner, and again on a later connection if it could not take it
+   * then, as on the iPhone. Keyed on what a grant needs, so a frame that
+   * changes nothing asks nothing.
+   */
+  const cloudGrantHome = $derived(
+    !demoActive && siteId && site.heardFromBox && site.session.phase === 'streaming' ? siteId : null
+  )
+  $effect(() => {
+    const id = cloudGrantHome
+    if (!id || !owesGrant(id)) return
+    const store = untrack(() => site)
+    if (store.siteId === id) void grantIfDue(store, id)
+  })
 
   /** Whatever is feeding the store: the development simulator, or nothing. */
   let stopFeed: (() => void) | undefined

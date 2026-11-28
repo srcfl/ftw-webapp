@@ -285,6 +285,60 @@ describe('switching homes while the first carrier is still being built', () => {
   })
 })
 
+describe('the FTW Cloud terms pairing accepted', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('localStorage', stubStorage())
+    const database = await db()
+    for (const store of ['sites', 'snapshot', 'tiles', 'meta', 'keys'] as const) {
+      await database.clear(store)
+    }
+    await pairPhone(SITE_ID)
+  })
+
+  afterEach(() => {
+    globalThis.ftwSim?.stop()
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('reach the box as one grant once the home streams, as on the iPhone', async () => {
+    const { acceptByPairing, owesGrant } = await import('$lib/state/cloud-terms')
+    acceptByPairing(SITE_ID)
+    await houseOnScreen()
+    await vi.waitFor(() => expect(globalThis.ftwSim?.box.api.cloud.on).toBe(true), { timeout: 4_000 })
+    // Paid once the box's answer is back.
+    await vi.waitFor(() => expect(owesGrant(SITE_ID)).toBe(false))
+    expect(globalThis.ftwSim?.box.api.cloud.grants).toBe(1)
+  })
+
+  it('stay owed after a refused grant, with no second try on the same connection', async () => {
+    const { acceptByPairing, owesGrant } = await import('$lib/state/cloud-terms')
+    const { SimApi } = await import('$lib/sim/api')
+    const serve = SimApi.prototype.serve
+    const posts: string[] = []
+    vi.spyOn(SimApi.prototype, 'serve').mockImplementation(function (this: InstanceType<typeof SimApi>, req) {
+      if (req.method === 'POST' && req.path === '/api/cloud/grant') {
+        posts.push(req.path)
+        return { status: 503, contentType: 'application/json', body: new TextEncoder().encode('{"error":"the box is still starting"}') }
+      }
+      return serve.call(this, req)
+    })
+    acceptByPairing(SITE_ID)
+    await houseOnScreen()
+    await vi.waitFor(() => expect(posts).toHaveLength(1), { timeout: 4_000 })
+    await new Promise((r) => setTimeout(r, 1_500))
+    expect(posts, 'asked again on the same connection').toHaveLength(1)
+    expect(owesGrant(SITE_ID)).toBe(true)
+    expect(globalThis.ftwSim?.box.api.cloud.on).toBe(false)
+  })
+
+  it('ask a box nothing when this phone owes it nothing', async () => {
+    await houseOnScreen()
+    await new Promise((r) => setTimeout(r, 200))
+    expect(globalThis.ftwSim?.box.api.cloud.grants).toBe(0)
+  })
+})
+
 describe('signing out, from the phone', () => {
   beforeEach(async () => {
     vi.stubGlobal('localStorage', stubStorage())

@@ -21,7 +21,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { isRetryable } from '$lib/protocol/messages'
-import { SCOPES, ROLE_SCOPES, ROLE_LABELS } from '$lib/protocol/contract'
+import { SCOPES, ROLE_SCOPES, ROLE_LABELS, CLOUD_SCOPES } from '$lib/protocol/contract'
 import { FID } from '$lib/format/explanation'
 
 /** From the project root, which is where vitest runs. */
@@ -208,6 +208,13 @@ describe('scopes and roles', () => {
       expect([...(ROLE_SCOPES[role] ?? [])], `${role} carries the wrong scopes`).toEqual(want)
       expect(ROLE_LABELS[role], `${role} is labelled differently`).toBe(spec.label)
     }
+  })
+
+  it('give a Cloud grant the registry’s cloud_scopes, in its order', () => {
+    const line = registry.split('\n').find((l) => l.startsWith('cloud_scopes:'))
+    const listed = /^cloud_scopes:\s*\[([^\]]*)\]/.exec(line ?? '')
+    expect(listed, 'contract/registry.yaml has no cloud_scopes: line').not.toBeNull()
+    expect([...CLOUD_SCOPES]).toEqual(listed![1]!.split(',').map((s) => s.trim()))
   })
 })
 
