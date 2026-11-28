@@ -7,8 +7,8 @@
 -->
 <script lang="ts" module>
   /** The iPhone's links, so both apps send people to the same pages. */
-  export const PRIVACY_URL = 'https://ftw.sourceful.energy/privacy'
-  const SUPPORT_URL = 'https://ftw.sourceful.energy/support'
+  export const PRIVACY_URL = 'https://ftw.energy/privacy'
+  const SUPPORT_URL = 'https://ftw.energy/support'
   const ARCHIVE_URL = 'https://github.com/srcfl/ftw-webapp-source-archive'
 </script>
 
