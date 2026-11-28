@@ -889,10 +889,11 @@ describe('the way back, for a phone that cannot get in', () => {
     await screen.findByText(/Welcome back/i, undefined, { timeout: 4_000 })
 
     // A passkey copy would put back the same key the box refused. The current
-    // box offers a fresh Settings QR, not a spoken code.
+    // box offers a fresh Settings QR, not a spoken code. Its link may be
+    // pasted; no field takes a code.
     expect(buttonSaying(/open with your passkey/i), 'offered a copy of the key it was refused for').toBeUndefined()
     expect(buttonSaying(/scan a new pairing qr/i)).toBeDefined()
-    expect(document.querySelector('input')).toBeNull()
+    expect([...document.querySelectorAll('input')].map((field) => field.id)).toEqual(['pair-link'])
   })
 
   it('reaches it from a box that has withdrawn this phone out loud', async () => {

@@ -1,10 +1,11 @@
 <!--
   Pairing — the first thing anyone sees.
 
-  Two taps: scan, Face ID. No fields, no code to type, no account, no choice.
-  Everything that can fail does so before the passkey prompt, because asking
-  for Face ID and then saying "wrong code" teaches people not to trust the
-  flow.
+  Two taps: scan, Face ID. No code to type, no account, no choice. The one
+  field takes the link the box copies beside its QR, for a browser with no
+  camera. Everything that can fail does so before the passkey prompt, because
+  asking for Face ID and then saying "wrong code" teaches people not to trust
+  the flow.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
@@ -12,6 +13,8 @@
   import { currentEnvironment, isIosSafariTab } from '$lib/pwa/install'
   import { boxFingerprint, pairWithBox, type PairedSite } from '$lib/identity/pairing'
   import { EnrollmentError } from '$lib/identity/enrollment'
+  import { readPastedLink } from '$lib/identity/paste'
+  import { APP_ORIGIN } from '$lib/identity/origin'
 
   interface Props {
     onPaired: (site: PairedSite) => void
@@ -58,6 +61,14 @@
    */
   const inSafariTab = isIosSafariTab(currentEnvironment())
   const cloudNotice = "FTW Cloud connects this app to your box. The connection stays encrypted. The service sees your home's id, internet addresses and when data passes."
+  /** The one get-started page, for someone with no box yet; the iPhone's pairing screen links it too. */
+  const START_URL = 'https://ftw.energy/start'
+
+  /**
+   * Decided once, like the Safari check. Without a camera the scan button is
+   * gone, so the pasted link and the phone's own camera are the ways in.
+   */
+  const camera = canScan()
 
   type Stage =
     | 'intro'
@@ -159,6 +170,32 @@
     })()
   })
 
+  /**
+   * The pairing link, pasted where a camera would have read it.
+   *
+   * It lands on the same offer as a link that opened the app: anyone can send
+   * a link to paste, so the box it names is shown before anything trusts it.
+   * See $lib/identity/paste.
+   */
+  let pasted = $state('')
+  let pasteProblem = $state('')
+
+  async function usePasted() {
+    pasteProblem = ''
+    try {
+      const link = readPastedLink(pasted)
+      offered = {
+        fragment: link.fragment,
+        fingerprint: await boxFingerprint(link.enrollment.boxStaticPublic),
+      }
+      pasted = ''
+      message = ''
+    } catch (err) {
+      pasteProblem =
+        err instanceof EnrollmentError ? err.help : "That didn't work. Copy the pairing link again."
+    }
+  }
+
   async function startScan() {
     scanAbort?.abort()
     handle?.stop()
@@ -202,7 +239,8 @@
         stage = 'intro'
         return
       } else {
-        message = "That didn't work. Try scanning again."
+        // Neutral: this path is reached from a scan and from a pasted link.
+        message = "That didn't work. Try again."
       }
     }
   }
@@ -283,6 +321,53 @@
   }
 </script>
 
+{#snippet noBoxYet()}
+  <section class="start" aria-labelledby="start-title">
+    <h2 id="start-title">No FTW yet?</h2>
+    <p>
+      FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another
+      Linux computer.
+    </p>
+    <a class="start-link" href={START_URL} target="_blank" rel="noopener noreferrer"
+      >See how to start</a
+    >
+  </section>
+{/snippet}
+
+{#snippet pasteLink(label: string, lead: boolean)}
+  <!-- The link the box copies beside its QR. Plain text rather than a URL
+       field, so the browser's own check never speaks before ours does. -->
+  <form
+    class="paste"
+    onsubmit={(event) => {
+      event.preventDefault()
+      void usePasted()
+    }}
+  >
+    <label for="pair-link">{label}</label>
+    <div class="paste-row">
+      <input
+        id="pair-link"
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="{APP_ORIGIN}/p#…"
+        aria-invalid={!!pasteProblem}
+        aria-describedby={pasteProblem ? 'pair-link-problem' : undefined}
+        bind:value={pasted}
+      />
+      <button type="submit" class={lead ? 'primary' : 'secondary'} disabled={!pasted.trim()}>
+        Connect
+      </button>
+    </div>
+    {#if pasteProblem}
+      <p id="pair-link-problem" class="problem" role="alert">{pasteProblem}</p>
+    {/if}
+  </form>
+{/snippet}
+
 {#snippet demoOffer()}
   {#if onTryDemo}
     <section class="demo" aria-labelledby="demo-title">
@@ -320,6 +405,8 @@
         This pairing link stays inactive in Safari. After installing, open FTW
         from your Home Screen and scan the pairing QR again.
       </p>
+    {:else if !problem && !dismiss}
+      {@render noBoxYet()}
     {/if}
     {@render demoOffer()}
   {:else if stage === 'scanning'}
@@ -409,18 +496,29 @@
       <p class="problem">{message}</p>
     {/if}
 
-    {#if !problem && !dismiss && !canOpen && onTryDemo}
-      {@render demoOffer()}
+    {#if !problem && !dismiss && !canOpen}
+      <!-- Above the demo: someone with nothing at home needs to hear what
+           FTW runs on before they are shown how to connect it. -->
+      {@render noBoxYet()}
+      {#if onTryDemo}
+        {@render demoOffer()}
+      {/if}
     {/if}
 
     {#if canOpen}
       <button class="primary" onclick={() => onPaired({ siteId: known!.siteId } as PairedSite)}>
         Open {known?.label}
       </button>
-      {#if canScan()}
+      {#if camera}
         <button class="quiet" onclick={startScan}>Scan a new pairing QR</button>
       {/if}
       <p class="hint">Use a new QR from Settings → FTW app if this key no longer works.</p>
+      <!-- Held open while it says what went wrong, so a problem cannot
+           fold away out of sight. -->
+      <details open={!!pasteProblem}>
+        <summary>Paste a new pairing link</summary>
+        {@render pasteLink('Pairing link', false)}
+      </details>
     {/if}
 
     {#if !canOpen}
@@ -435,7 +533,14 @@
         <ol>
           <li>Open your box's local FTW dashboard while on your home network.</li>
           <li>Go to <span class="key">Settings → FTW app</span>.</li>
-          <li>Tap <span class="key">Show pairing code</span>, then scan the QR here.</li>
+          {#if camera}
+            <li>Tap <span class="key">Show pairing code</span>, then scan the QR here.</li>
+          {:else}
+            <li>
+              Choose <span class="key">Show pairing code</span>, then
+              <span class="key">Copy pairing link</span>, and paste it below.
+            </li>
+          {/if}
         </ol>
         <p class="security-note">
           Next, a supported phone asks for Face ID or Touch ID to protect your
@@ -445,8 +550,18 @@
           Settings QR is the way back.
         </p>
         <p class="security-note">{cloudNotice}</p>
-        {#if canScan()}
+        {#if camera}
           <button class="primary" onclick={startScan}>Scan the pairing QR</button>
+          <!-- Right under the button, where someone deciding how to scan
+               looks; at the foot of the screen nobody read it. -->
+          <p class="hint">
+            You can also scan the QR with the phone's Camera app. It opens this
+            same pairing flow.
+          </p>
+          {@render pasteLink('Or paste the pairing link', false)}
+        {:else}
+          {@render pasteLink('Paste the pairing link', true)}
+          <p class="hint">Or scan the QR with your phone's camera.</p>
         {/if}
         <details>
           <summary>Can't see Show pairing code?</summary>
@@ -469,10 +584,6 @@
           </span>
         </button>
       </div>
-      <p class="hint">
-        You can also scan the QR with the phone's Camera app. It opens this
-        same pairing flow.
-      </p>
     {/if}
 
     <!-- A screen opened from a home has to lead back to it. Without this the
@@ -517,6 +628,7 @@
     font-size: 13px;
   }
 
+  .start,
   .demo,
   .setup {
     display: flex;
@@ -535,11 +647,70 @@
     border-color: color-mix(in oklch, var(--accent) 45%, var(--line));
   }
 
+  .start h2,
   .demo h2,
   .setup h2 {
     font-size: 18px;
     font-weight: 500;
     letter-spacing: -0.01em;
+  }
+
+  .start-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--fg);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .paste {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .paste label {
+    font-size: 13px;
+    color: var(--fg-dim);
+  }
+
+  .paste-row {
+    display: flex;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  /* 16px or iOS zooms the page on focus. Selectable, unlike the chrome
+     around it, so a pasted link can be checked and put right. */
+  .paste input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    font: inherit;
+    font-size: 16px;
+    color: var(--fg);
+    background: var(--surface-sunken);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .paste button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .secondary {
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0 var(--space-4);
+    font-weight: 500;
   }
 
   .demo-label {
