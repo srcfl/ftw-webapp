@@ -155,7 +155,7 @@ export async function scanForEnrollment(
     if (name === 'NotFoundError' || name === 'OverconstrainedError') {
       throw new ScanError(
         'no-camera',
-        "No camera here. Point your phone's camera at the code instead — it opens the same link."
+        "No camera here. Paste the pairing link instead, or scan the QR with your phone's camera."
       )
     }
     throw new ScanError('failed', "The camera didn't start. Try again.")

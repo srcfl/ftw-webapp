@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import 'fake-indexeddb/auto'
-import { render, screen } from '@testing-library/svelte'
+import { fireEvent, render, screen } from '@testing-library/svelte'
 import Pair from './Pair.svelte'
 import { buildEnrollmentUrl } from '$lib/identity/enrollment'
 import { installMockAuthenticator, type MockAuthenticator } from '../../tests/support/passkey'
@@ -206,7 +206,10 @@ describe('a home already saved on this phone', () => {
 
     expect(await screen.findByRole('button', { name: /^open home$/i })).toBeTruthy()
     expect(await screen.findByRole('button', { name: /scan a new pairing qr/i })).toBeTruthy()
-    expect(document.querySelector('input')).toBeNull()
+    // One field, and it takes the link the box copies beside its QR, not a
+    // code someone types.
+    const fields = [...document.querySelectorAll('input')].map((field) => field.id)
+    expect(fields).toEqual(['pair-link'])
     expect(document.body.textContent).not.toMatch(/eight characters|type the code/i)
   })
 })
@@ -336,5 +339,137 @@ describe('arriving for the first time', () => {
     expect((document.body.textContent ?? '').replace(/\s+/g, ' ')).not.toMatch(
       /add to home screen/i
     )
+  })
+})
+
+/* Someone with nothing at home yet.
+ *
+ * "Connect your own box" assumes a box is running. The first card says what
+ * FTW runs on and where to start, as the iPhone's pairing screen does.
+ */
+describe('arriving with no box yet', () => {
+  beforeEach(async () => {
+    document.body.replaceChildren()
+    const database = await db()
+    for (const row of await database.getAll('sites')) await database.delete('sites', row.siteId)
+  })
+
+  afterEach(() => document.body.replaceChildren())
+
+  it('says what FTW runs on and links the start page, above the demo', async () => {
+    render(Pair, { props: { onPaired: vi.fn(), onTryDemo: vi.fn() } })
+
+    const card = await screen.findByRole('region', { name: /no ftw yet\?/i })
+    expect((card.textContent ?? '').replace(/\s+/g, ' ')).toMatch(
+      /FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer\./
+    )
+    const link = screen.getByRole('link', { name: /see how to start/i })
+    expect(link.getAttribute('href')).toBe('https://ftw.energy/start')
+
+    const demo = screen.getByRole('region', { name: /see a home running/i })
+    expect(card.compareDocumentPosition(demo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('stays off a screen opened to get a paired phone back in', () => {
+    render(Pair, {
+      props: { onPaired: vi.fn(), problem: 'This phone has no key for that home.', dismiss: vi.fn() },
+    })
+    expect(screen.queryByRole('region', { name: /no ftw yet\?/i })).toBeNull()
+  })
+})
+
+/* A browser with no camera.
+ *
+ * Without getUserMedia the scan button is gone. The screen used to go on
+ * saying "scan the QR here" with nothing to scan with, and the only way in
+ * left was a passkey that may never have saved anything. The box copies the
+ * same link its QR holds, so that link is the way in.
+ */
+describe('pairing without a camera', () => {
+  function cameraIs(present: boolean) {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: present ? { getUserMedia: vi.fn() } : undefined,
+      configurable: true,
+    })
+  }
+
+  function said(): string {
+    return (document.body.textContent ?? '').replace(/\s+/g, ' ')
+  }
+
+  async function paste(text: string) {
+    const field = (await screen.findByLabelText(/paste the pairing link/i)) as HTMLInputElement
+    await fireEvent.input(field, { target: { value: text } })
+    await fireEvent.click(screen.getByRole('button', { name: /^connect$/i }))
+  }
+
+  beforeEach(async () => {
+    document.body.replaceChildren()
+    const database = await db()
+    for (const row of await database.getAll('sites')) await database.delete('sites', row.siteId)
+  })
+
+  afterEach(() => {
+    cameraIs(false)
+    document.body.replaceChildren()
+  })
+
+  it('asks for the pairing link instead of a scan', async () => {
+    cameraIs(false)
+    render(Pair, { props: { onPaired: vi.fn() } })
+
+    expect(screen.queryByRole('button', { name: /scan the pairing qr/i })).toBeNull()
+    expect(await screen.findByLabelText(/^paste the pairing link$/i)).toBeTruthy()
+    expect(said()).toMatch(/Copy pairing link, and paste it below/)
+    expect(said()).not.toMatch(/scan the QR here/i)
+    expect(said()).toMatch(/Or scan the QR with your phone's camera\./)
+  })
+
+  it('shows the box a pasted link names, and pairs nothing until asked', async () => {
+    cameraIs(false)
+    const onPaired = vi.fn()
+    render(Pair, { props: { onPaired } })
+
+    const link = buildEnrollmentUrl({
+      boxStaticPublic: ATTACKER_KEY,
+      pairingCode: new Uint8Array(16).fill(1),
+      rendezvousSecret: new Uint8Array(32).fill(2),
+      lanHint: '',
+      home: 'fjzyr67buzpyncqmjliwgezvde',
+    })
+    await paste(link)
+
+    // The same offer as a link that opened the app: anyone can send a link
+    // to paste, so the box it names is shown first.
+    expect(await screen.findByRole('heading', { name: /connect this box\?/i })).toBeTruthy()
+    expect(said()).toMatch(/This link points at box [0-9A-F]{6}/)
+    expect(screen.getByRole('button', { name: /connect this box/i })).toBeTruthy()
+    expect(onPaired).not.toHaveBeenCalled()
+  })
+
+  it('names a short code for what it is, beside the field', async () => {
+    cameraIs(false)
+    const onPaired = vi.fn()
+    render(Pair, { props: { onPaired } })
+
+    await paste('http://ftw.local:8080#04HM-ASW9')
+
+    expect(await screen.findByText(/That is a short pairing code/)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /connect this box\?/i })).toBeNull()
+    expect(onPaired).not.toHaveBeenCalled()
+  })
+
+  it('puts the Camera app hint under the scan button when there is a camera', async () => {
+    cameraIs(true)
+    render(Pair, { props: { onPaired: vi.fn() } })
+
+    const scan = await screen.findByRole('button', { name: /scan the pairing qr/i })
+    const setup = screen.getByRole('region', { name: /connect your own box/i })
+    const hint = screen.getByText(/You can also scan the QR with the phone's Camera app/)
+    expect(setup.contains(hint), 'the hint fell out of the setup card').toBe(true)
+    expect(scan.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // A computer with a camera API and the box open in the next tab still
+    // pastes the link.
+    expect(screen.getByLabelText(/or paste the pairing link/i)).toBeTruthy()
   })
 })
