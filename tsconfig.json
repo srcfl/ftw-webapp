@@ -4,9 +4,9 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
-    // "node" because the repo now has a server in relay/ and tests that start
-    // it. Browser code stays honest by writing ReturnType<typeof setTimeout>
-    // rather than assuming either platform's timer type.
+    // "node" because tests run under Node and read files. Browser code stays
+    // honest by writing ReturnType<typeof setTimeout> rather than assuming
+    // either platform's timer type.
     "types": ["vite/client", "node"],
 
     "strict": true,
@@ -32,5 +32,5 @@
       "$views/*": ["src/views/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "relay/**/*.ts", "*.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "*.config.ts"]
 }

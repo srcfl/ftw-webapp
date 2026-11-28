@@ -39,6 +39,10 @@ export interface StoredSnapshot {
   controlRev: number
 }
 
+/**
+ * A paired home. Rows from older pairings may also hold `rendezvousSecret`
+ * and `escrow`, from the retired relay and sealed copy; nothing reads them.
+ */
 export interface StoredSite {
   siteId: string
   label: string
@@ -49,12 +53,6 @@ export interface StoredSite {
   /** The box's P-256 signing key, learned over its own Noise session. */
   cloudKey?: Uint8Array
   /**
-   * The rendezvous secret from the QR fragment. Optional only because rows
-   * written before the v2 payload existed do not have one; a site without it
-   * cannot derive a rotating handle and is re-paired rather than guessed at.
-   */
-  rendezvousSecret?: Uint8Array
-  /**
    * The single-use code from the QR, kept so the first session can present it.
    *
    * It is not a second secret: it is on a sticker on the box. The box spends
@@ -62,17 +60,6 @@ export interface StoredSite {
    * instead, so a copy left here cannot pair anything a second time.
    */
   pairingCode?: Uint8Array
-  /**
-   * Whether Sourceful last confirmed that it holds a sealed copy of this home.
-   *
-   * Pairing tries to create one by default when the passkey supports it, but
-   * this becomes true only after the service confirms the write. Only homes
-   * marked here go into later copies, so one failed background save can never
-   * turn into a false claim on the Box screen.
-   *
-   * See $lib/identity/escrow.
-   */
-  escrow?: boolean
   addedAtMs: number
   lastSeenAtMs: number
 }

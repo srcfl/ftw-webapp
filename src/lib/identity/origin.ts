@@ -35,10 +35,6 @@ export const APP_ORIGIN = `https://${APP_HOST}`
 export const RP_ID = APP_HOST
 export const RP_NAME = 'FTW'
 
-/** The relay. One value, no setting — see CLAUDE.md. */
-export const RELAY_HOST = 'relay.ftw.energy'
-export const RELAY_URL = `wss://${RELAY_HOST}`
-
 /**
  * Development runs on localhost, where the RP ID must be the literal hostname.
  *

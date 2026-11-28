@@ -29,7 +29,7 @@ beforeEach(async () => {
     siteId: SITE,
     label: 'Home',
     boxStaticKey: new Uint8Array(32).fill(7),
-    rendezvousSecret: new Uint8Array(32).fill(9),
+    cloudHome: 'fjzyr67buzpyncqmjliwgezvde',
     addedAtMs: 1,
     lastSeenAtMs: 1,
   } satisfies StoredSite)
@@ -56,11 +56,11 @@ describe('a box code, redeemed', () => {
     await redeemBoxCode(SITE, '04HM-ASW9')
 
     const row = (await siteRow())!
-    // The box key is the trust anchor and the rendezvous secret is how this
-    // phone finds the box at all. A code that replaced the row rather than
-    // arming it would leave a home nothing can reach.
+    // The box key is the trust anchor and the home id is how this phone finds
+    // the box at all. A code that replaced the row rather than arming it would
+    // leave a home nothing can reach.
     expect([...row.boxStaticKey]).toEqual([...new Uint8Array(32).fill(7)])
-    expect([...row.rendezvousSecret!]).toEqual([...new Uint8Array(32).fill(9)])
+    expect(row.cloudHome).toBe('fjzyr67buzpyncqmjliwgezvde')
     expect(row.label).toBe('Home')
   })
 
@@ -71,7 +71,7 @@ describe('a box code, redeemed', () => {
   })
 
   it('refuses a home this phone has no record of, and says what to do', async () => {
-    // A box code carries no box key and no rendezvous secret. A phone with no
+    // A box code carries no box key and no home id. A phone with no
     // row could not find the box or be sure of the one that answered, so this
     // is a dead end rather than a slow failure — and the sentence says scan.
     await expect(redeemBoxCode('nosuchsite', '04HM-ASW9')).rejects.toMatchObject({

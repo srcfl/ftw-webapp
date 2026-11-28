@@ -75,13 +75,13 @@ export function dashboardDocument(privateView: boolean): DashboardDocument {
         <div><span>Public days</span><strong id="energy-window">—</strong><small id="energy-window-note">Last 30 days</small></div>
       </div>
       <p id="energy-note" class="panel-copy">Daily energy reports appear once FTW Cloud publishes them.</p>
-      <p class="footnote">Installation counts do not count people or all FTW boxes. Configured limits do not prove physical control. Hourly energy sums the recorded hours in a 24-hour window; gaps reduce coverage. Withheld cells show no value. A daily report is one box's whole UTC day. Through the relay it carries no box id, only a random number drawn new for each report so FTW Cloud counts it once, and FTW Cloud cannot tell which box sent it; a box with a gap in its day sends none. Reports are not homes.</p>
+      <p class="footnote">Installation counts do not count people or all FTW boxes. Configured limits do not prove physical control. Hourly energy sums the recorded hours in a 24-hour window; gaps reduce coverage. Withheld cells show no value. A daily energy report is one box's whole UTC day; a box with a gap in its day sends none. Boxes do not send energy reports yet. Reports are not homes.</p>
     </section>
 
     <section class="panel" aria-labelledby="coverage-title">
       <div class="panel-head"><div><p class="eyebrow">DATA SOURCES</p><h2 id="coverage-title">What this page covers</h2></div></div>
       <p id="coverage-repos" class="panel-copy">Six active public repositories. Private repositories and archived experiments are outside these totals.</p>
-      <p class="panel-copy">The old relay is retired. Anonymous daily reports go to FTW Cloud through an independent relay, which is not live yet; until it is, only boxes whose owner said yes send their fleet report, straight to FTW Cloud. Statistics are part of the updated Cloud terms, and boxes without Cloud take part unless their owner turns it off. Hourly collection awaits privacy review. App Store installs are not collected. Native app development appears below.</p>
+      <p class="panel-copy">Statistics are part of FTW Cloud's terms. Only boxes with FTW Cloud on send them; a box without Cloud sends nothing. The daily fleet report carries no box id and goes straight to FTW Cloud, which sees the box's address while the request is open. The daily energy report is not sent yet. The old relay is retired. App Store installs are not collected. Native app development appears below.</p>
       <p class="footnote">Missing usage values stay unknown. Public hourly energy cells need at least 20 contributing installations; a public day of energy reports needs at least 5 reports. Historical relay reports remain in the archive below.</p>
     </section>
 
@@ -286,7 +286,7 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     } else if (estimate && typeof estimate.value === 'number') {
       setText('overview-installations','≈ ' + number(estimate.value)); setText('installation-period',estimate.window_start + ' to ' + estimate.window_end + (estimate.state === 'stale' ? ' · stale source' : ''));
     }
-    if (estimate && typeof estimate.value === 'number') setText('installation-method',estimate.reports + ' reports over ' + estimate.days + ' complete days. About one successful report per installation per day. Counts reporting active installations, not people or all-time installs; opt-outs, offline boxes, failed sends, restarts and test boxes affect the estimate. Source: ' + estimate.source + '.');
+    if (estimate && typeof estimate.value === 'number') setText('installation-method',estimate.reports + ' reports over ' + estimate.days + ' complete days. About one successful report per installation per day. Counts reporting active installations, not people or all-time installs; boxes with FTW Cloud off, offline boxes, failed sends, restarts and test boxes affect the estimate. Source: ' + estimate.source + '.');
     setText('usage-power', format(m.flexible_power_w, 1000));
     setText('usage-battery', format(m.battery_capacity_wh, 1000));
     setText('usage-solar', format(m.pv_rated_w, 1000));
@@ -295,7 +295,7 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     setText('usage-battery-energy', format(m.battery_charge_wh, 1000) + ' / ' + format(m.battery_discharge_wh, 1000));
     setText('usage-vehicle-energy', format(m.vehicle_charge_wh, 1000) + ' / ' + format(m.vehicle_discharge_wh, 1000));
     setText('usage-age', u.state === 'paused' ? 'Waiting for review' : age(u.observed_at));
-    if (u.state === 'paused') setText('usage-note', 'Hourly energy collection is off pending privacy review and policy activation. The updated terms include statistics for all Cloud users; local users receive a separate Yes/No question. Any saved values are historical; no new household reports are collected.');
+    if (u.state === 'paused') setText('usage-note', 'Hourly energy collection is off pending privacy review and policy activation. Statistics come only from boxes with FTW Cloud on; a box without Cloud sends nothing. Any saved values are historical; no new household reports are collected.');
     if (u.state === 'connected') setText('usage-note', 'Window: ' + u.window_start + ' to ' + u.window_end + '. Each value needs at least 20 contributors; a household above 30% of a sum withholds that cell. ' + (Date.now() - Date.parse(u.observed_at) > 2 * 3600000 ? 'Source is stale; these are the last saved values.' : 'Source: FTW Cloud.'));
   }
 
@@ -627,7 +627,7 @@ const opsSection = `    <section id="ops-section" class="panel" aria-labelledby=
           <tbody id="ops-energy"></tbody>
         </table>
       </div>
-      <p class="footnote">A date shows once no report may name it, four days after it ends. Each report is one box's whole UTC day, sent without an id through an independent relay. Reports are not homes.</p>
+      <p class="footnote">A date shows once no report may name it, four days after it ends. Each report is one box's whole UTC day and carries no box id. Reports are not homes.</p>
     </section>
 
 `

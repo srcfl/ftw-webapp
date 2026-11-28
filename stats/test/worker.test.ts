@@ -6,18 +6,16 @@ import { collectUsage, parseUsage, usageKeys } from '../src/usage.ts'
 import { installationEstimate, parseFleet, collectFleet } from '../src/fleet.ts'
 import { collectEnergy, energyFields, parseEnergy, type EnergyDay, type PublicEnergyFeed } from '../src/energy.ts'
 import { collectGitHub } from '../src/github.ts'
-import { ingestRelay } from '../src/relay.ts'
 import { pruneStoredData, retentionCutoffs, utcDayCutoff } from '../src/retention.ts'
 import { collectSiteTraffic } from '../src/site.ts'
 import { dashboardData, publicFleet } from '../src/store.ts'
-import type { AppEnv, RelayIngestBody } from '../src/types.ts'
+import type { AppEnv, FleetDimensions } from '../src/types.ts'
 
 interface TestEnv extends AppEnv {
   TEST_MIGRATIONS: D1Migration[]
 }
 
 const env = cloudflareEnv as unknown as TestEnv
-const secret = '0123456789abcdef0123456789abcdef'
 
 beforeEach(async () => {
   await reset()
@@ -122,22 +120,18 @@ describe('project stats Worker', () => {
     expect(data).toHaveProperty('collectors')
   })
 
-  it('accepts a signed aggregate relay body and withholds a small public fleet', async () => {
-    const now = new Date()
-    const earlier = new Date(now.getTime() - 60_000)
-    const earlierPayload = relayPayload(earlier, 1)
-    await sendRelay(earlierPayload, earlier)
-    const payload = relayPayload(now, 1)
-    payload.relay.uptime_seconds = 360
-    payload.relay.frames_routed = 1540
-    payload.relay.bytes_routed = 2_005_000
-    const response = await sendRelay(payload, now)
-    expect(response.status).toBe(204)
+  it('no longer takes relay reports', async () => {
+    const response = await worker.fetch(
+      new Request('https://stats.ftw.energy/api/ingest/relay', { method: 'POST', body: '{}' }),
+      env
+    )
+    expect(response.status).toBe(404)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM fleet_daily').first('count')).toBe(0)
+  })
 
-    const stored = await env.DB.prepare(
-      'SELECT rooms, sockets FROM relay_snapshots ORDER BY observed_at DESC LIMIT 1'
-    ).first<{ rooms: number; sockets: number }>()
-    expect(stored).toEqual({ rooms: 2, sockets: 3 })
+  it('withholds a small archived fleet', async () => {
+    const now = new Date()
+    await archiveFleetDay(now, 1)
 
     const publicResponse = await worker.fetch(new Request('https://stats.ftw.energy/api/public'), env)
     const data = await publicResponse.json<Record<string, any>>()
@@ -149,29 +143,16 @@ describe('project stats Worker', () => {
     expect(JSON.stringify(data.fleet)).not.toContain('SE3')
     expect(JSON.stringify(data.fleet)).not.toContain('5-15')
     expect(JSON.stringify(data.fleet)).not.toContain('0-1m')
-    expect(data.relay_status).toMatchObject({ state: 'reporting', observed_at: now.toISOString() })
-    expect(data.relay_activity).toMatchObject({
-      state: 'reporting',
-      observed_at: now.toISOString(),
-      rooms_band: '<10',
-      sockets_band: '<10',
-      frames_band: '1k–9.9k',
-      bytes_band: '1–9 MB',
-    })
-    for (const field of ['rooms', 'sockets', 'frames_routed', 'bytes_routed', 'latest', 'series']) {
-      expect(JSON.stringify(data.relay_activity)).not.toContain('"' + field + '"')
-    }
-    expect(data.freshness.relay).toBe(now.toISOString())
     expect(data.freshness.fleet).toBe(now.toISOString())
   })
 
   it('shows only version and driver labels whose own count reaches the minimum', async () => {
     const now = new Date()
-    const payload = relayPayload(now, 20)
-    payload.fleet.days[0]!.channels = { beta: 4, unknown: 16 }
-    payload.fleet.days[0]!.ftw_versions = { 'common-version': 15, 'rare-version': 4, 'other-version': 1 }
-    payload.fleet.days[0]!.drivers = { easee_cloud: 15, solis: 4, modbus: 1 }
-    await sendRelay(payload, now)
+    await archiveFleetDay(now, 20, {
+      channels: { beta: 4, unknown: 16 },
+      ftw_versions: { 'common-version': 15, 'rare-version': 4, 'other-version': 1 },
+      drivers: { easee_cloud: 15, solis: 4, modbus: 1 },
+    })
 
     const response = await worker.fetch(new Request('https://stats.ftw.energy/api/public'), env)
     const data = await response.json<Record<string, any>>()
@@ -191,9 +172,9 @@ describe('project stats Worker', () => {
 
   it('counts driver labels that match inherited Object keys', async () => {
     const now = new Date()
-    const payload = relayPayload(now, 20)
-    payload.fleet.days[0]!.drivers = JSON.parse('{"__proto__":10,"constructor":10}') as Record<string, number>
-    await sendRelay(payload, now)
+    await archiveFleetDay(now, 20, {
+      drivers: JSON.parse('{"__proto__":10,"constructor":10}') as Record<string, number>,
+    })
 
     const response = await worker.fetch(new Request('https://stats.ftw.energy/api/public'), env)
     const data = await response.json<Record<string, any>>()
@@ -228,83 +209,6 @@ describe('project stats Worker', () => {
     expect(fleet.days).toHaveLength(30)
     expect(fleet.days[0].date).toBe('2026-07-18')
     expect(fleet.days.at(-1).date).toBe('2026-08-16')
-  })
-
-  it('rejects a changed body after it has been signed', async () => {
-    const now = new Date()
-    const payload = relayPayload(now, 1)
-    const body = JSON.stringify(payload)
-    const timestamp = String(Math.floor(now.getTime() / 1000))
-    const signature = await sign(timestamp, body)
-    const changed = body.replace('"rooms":2', '"rooms":3')
-    const response = await worker.fetch(
-      new Request('https://stats.ftw.energy/api/ingest/relay', {
-        method: 'POST',
-        body: changed,
-        headers: {
-          'content-type': 'application/json',
-          'x-ftw-timestamp': timestamp,
-          'x-ftw-signature': `v1=${signature}`,
-        },
-      }),
-      env
-    )
-    expect(response.status).toBe(401)
-    expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM relay_snapshots').first('count')).toBe(0)
-  })
-
-  it('does not let a replayed older fleet snapshot replace newer daily totals', async () => {
-    const now = new Date()
-    const earlier = new Date(now.getTime() - 60_000)
-    const olderPayload = relayPayload(earlier, 1)
-    const newerPayload = relayPayload(now, 2)
-
-    expect((await ingestRelay(await relayRequest(olderPayload, earlier), env, earlier.getTime())).status).toBe(204)
-    expect((await ingestRelay(await relayRequest(newerPayload, now), env, now.getTime())).status).toBe(204)
-    expect((await ingestRelay(await relayRequest(olderPayload, earlier), env, now.getTime())).status).toBe(204)
-
-    const stored = await env.DB.prepare('SELECT reports, observed_at FROM fleet_daily')
-      .first<{ reports: number; observed_at: string }>()
-    expect(stored).toEqual({ reports: 2, observed_at: now.toISOString() })
-  })
-
-  it('rejects expired signatures, stale observations and oversized bodies', async () => {
-    const now = new Date()
-    const expired = new Date(now.getTime() - 301_000)
-    const stale = new Date(now.getTime() - 15 * 60_000 - 1)
-
-    expect(
-      (await ingestRelay(await relayRequest(relayPayload(now, 1), expired), env, now.getTime())).status
-    ).toBe(401)
-    expect(
-      (await ingestRelay(await relayRequest(relayPayload(stale, 1), now), env, now.getTime())).status
-    ).toBe(400)
-    expect(
-      (
-        await ingestRelay(
-          new Request('https://stats.ftw.energy/api/ingest/relay', {
-            method: 'POST',
-            body: 'x'.repeat(256 * 1024 + 1),
-          }),
-          env,
-          now.getTime()
-        )
-      ).status
-    ).toBe(413)
-  })
-
-  it('deletes fleet aggregates outside the 90 UTC-day window during ingest', async () => {
-    const now = new Date('2026-08-16T12:00:00.000Z')
-    await env.DB.prepare(
-      `INSERT INTO fleet_daily (date, reports, dimensions_json, observed_at)
-       VALUES (?, ?, ?, ?)`
-    )
-      .bind('2026-05-18', 1, '{}', '2026-05-18T12:00:00.000Z')
-      .run()
-
-    expect((await ingestRelay(await relayRequest(relayPayload(now, 1), now), env, now.getTime())).status).toBe(204)
-    expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM fleet_daily').first('count')).toBe(1)
-    expect(await env.DB.prepare('SELECT date FROM fleet_daily').first('date')).toBe('2026-08-16')
   })
 
   it('deletes every stored series outside its declared retention window', async () => {
@@ -417,14 +321,6 @@ describe('project stats Worker', () => {
       expect(await env.DB.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first('count')).toBe(1)
     }
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM cloud_ops_days').first('count')).toBe(0)
-  })
-
-  it('rejects fields that could turn an aggregate into an identity log', async () => {
-    const now = new Date()
-    const payload = relayPayload(now, 1) as RelayIngestBody & { gateway_id?: string }
-    payload.gateway_id = 'box-7'
-    const response = await sendRelay(payload, now)
-    expect(response.status).toBe(400)
   })
 
   it('collects repository work and reach from bounded GitHub responses', async () => {
@@ -659,69 +555,26 @@ it('keeps six-repo snapshots, daily traffic and public Cloud feeds within separa
   expect(runs.results.every(r=>r.ok===1)).toBe(true)
 })
 
-function relayPayload(now: Date, reports: number): RelayIngestBody {
-  return {
-    schema: 'ftw.relay-stats/1',
-    observed_at: now.toISOString(),
-    relay: {
-      uptime_seconds: 300,
-      rooms: 2,
-      sockets: 3,
-      frames_routed: 40,
-      bytes_routed: 5000,
-    },
-    fleet: {
-      schema: 'ftw.fleet-stats/1',
-      meaning: 'reports, not unique boxes',
-      days: [
-        {
-          date: now.toISOString().slice(0, 10),
-          reports,
-          ftw_versions: { 'v1.16.1-beta.22': reports },
-          channels: { beta: reports },
-          drivers: { easee_cloud: reports },
-          battery_kwh: { '5-15': reports },
-          price_zones: { SE3: reports },
-          install_age: { '0-1m': reports },
-        },
-      ],
-    },
+/** One day of the archive the retired relay ingest route left in D1. */
+async function archiveFleetDay(
+  now: Date,
+  reports: number,
+  dimensions: Partial<FleetDimensions> = {}
+): Promise<void> {
+  const stored: FleetDimensions = {
+    ftw_versions: { 'v1.16.1-beta.22': reports },
+    channels: { beta: reports },
+    drivers: { easee_cloud: reports },
+    battery_kwh: { '5-15': reports },
+    price_zones: { SE3: reports },
+    install_age: { '0-1m': reports },
+    ...dimensions,
   }
-}
-
-async function sendRelay(payload: unknown, now: Date): Promise<Response> {
-  return worker.fetch(await relayRequest(payload, now), env)
-}
-
-async function relayRequest(payload: unknown, signedAt: Date): Promise<Request> {
-  const body = JSON.stringify(payload)
-  const timestamp = String(Math.floor(signedAt.getTime() / 1000))
-  const signature = await sign(timestamp, body)
-  return new Request('https://stats.ftw.energy/api/ingest/relay', {
-    method: 'POST',
-    body,
-    headers: {
-      'content-type': 'application/json',
-      'x-ftw-timestamp': timestamp,
-      'x-ftw-signature': `v1=${signature}`,
-    },
-  })
-}
-
-async function sign(timestamp: string, body: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
+  await env.DB.prepare(
+    'INSERT INTO fleet_daily (date, reports, dimensions_json, observed_at) VALUES (?, ?, ?, ?)'
   )
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(`${timestamp}.${body}`)
-  )
-  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    .bind(now.toISOString().slice(0, 10), reports, JSON.stringify(stored), now.toISOString())
+    .run()
 }
 
 function githubResponse(value: unknown): Response {

@@ -25,7 +25,6 @@ function siteRow(): StoredSite {
     siteId: SITE_ID,
     label: 'Home',
     boxStaticKey: new Uint8Array(32).fill(7),
-    rendezvousSecret: new Uint8Array(32).fill(9),
     addedAtMs: Date.now(),
     lastSeenAtMs: Date.now(),
   }

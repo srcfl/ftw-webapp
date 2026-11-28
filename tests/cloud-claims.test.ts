@@ -2,10 +2,11 @@
  *
  * Until FTW Cloud, "Sourceful cannot read your data" was true of every
  * Sourceful service this app touches. FTW Cloud (srcfl/ftw ADR 0008) is a
- * separate service for the iPhone app, and it can read what a box owner turns
- * on. The relay and the escrow are as blind as before, so their claims stand.
- * A sentence that says "Sourceful's services" or "the cloud" without naming
- * them now claims more than is true.
+ * service both apps reach the box through. It cannot read the box session it
+ * carries, but it can read the copy the box sends it while Cloud is on. A
+ * sentence that says "Sourceful's services" or "the cloud" without naming
+ * that copy claims more than is true. The relay and the escrow are gone, so
+ * no document may lean on them.
  *
  * Nothing goes red when a document goes stale, so this file reads them. Two
  * rules, both mechanical:
@@ -26,7 +27,7 @@ const read = (path: string) =>
   readFileSync(join(process.cwd(), path), 'utf8').replace(/\s+/g, ' ')
 
 /** The documents that tell a reader what Sourceful can and cannot read. */
-const DOCS = ['README.md', 'docs/architecture.md', 'relay/README.md']
+const DOCS = ['README.md', 'docs/architecture.md']
 
 /** The sentences that were true before FTW Cloud and are too broad now. */
 const BROAD = [
@@ -34,13 +35,14 @@ const BROAD = [
   /Sourceful's cloud carries the traffic and cannot read it/i,
   /\bthe cloud is blind\b/i,
   /only remote path between the two/i,
+  /relay and escrow/i,
 ]
 
 const ADR = 'srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md'
 
 describe('what Sourceful can read', () => {
   for (const path of DOCS) {
-    it(`${path} claims nothing broader than the relay and escrow`, () => {
+    it(`${path} claims nothing broader than the box session`, () => {
       const text = read(path)
       for (const pattern of BROAD) {
         expect(text, `${path} still says ${pattern}`).not.toMatch(pattern)
@@ -58,9 +60,9 @@ describe('what Sourceful can read', () => {
     })
   }
 
-  it('states the claim for the relay and the escrow by name', () => {
-    expect(read('docs/architecture.md')).toContain(
-      `**"Sourceful's relay and escrow cannot decrypt your energy data"**`
-    )
+  it('states the claim for the box session, and its exception', () => {
+    const text = read('docs/architecture.md')
+    expect(text).toContain(`**"FTW Cloud cannot decrypt the session between this app and your box"**`)
+    expect(text).toMatch(/readable copy the box sends FTW Cloud while Cloud is on/)
   })
 })

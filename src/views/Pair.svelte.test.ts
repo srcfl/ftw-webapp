@@ -8,7 +8,6 @@ import {
   deviceKey,
   enrollWrappingKey,
   isEnrolled,
-  memoryVaultStore,
   openVaultStore,
   resetIdentity,
 } from '$lib/identity/vault'
@@ -73,15 +72,13 @@ describe('a pairing link that arrives on its own', () => {
   })
 })
 
-/* The other way in, for a phone whose storage is gone and whose passkey is not.
+/* A phone whose storage is gone, as the iPhone handles it.
  *
- * The rule this screen must not break is the app's first one: nothing stands
- * in front of the first frame, and a passkey sheet is the most conspicuous
- * thing that could. So the offer is a button and the answer is only fetched
- * when someone presses it — which also means a person who never saved a copy
- * is never shown a sheet at all.
+ * Nothing off the phone holds a copy of its key, so the way back is a new
+ * QR from the box's Settings → FTW app. The screen says so, and opens no
+ * passkey sheet and no request on arrival.
  */
-describe('bringing a home back from a sealed copy', () => {
+describe('a phone that lost its key', () => {
   let mock: MockAuthenticator | null = null
 
   // The screens above this one are never unmounted, and two Pair components in
@@ -96,7 +93,7 @@ describe('bringing a home back from a sealed copy', () => {
     vi.unstubAllGlobals()
   })
 
-  it('offers it, and opens no passkey sheet until it is tapped', async () => {
+  it('points at a new Settings QR and reaches for nothing', async () => {
     mock = installMockAuthenticator()
     const asked = vi.fn(async () => new Response('{}', { status: 404 }))
     vi.stubGlobal('fetch', asked)
@@ -104,51 +101,12 @@ describe('bringing a home back from a sealed copy', () => {
     render(Pair, { props: { onPaired: vi.fn() } })
     await new Promise((r) => setTimeout(r, 50))
 
-    expect(screen.getByRole('button', { name: /open with your passkey/i })).toBeTruthy()
+    const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
+    expect(said).toContain('If this phone loses its key, a new Settings QR is the way back.')
+    expect(said).not.toMatch(/sealed|saved with your passkey|Sourceful cannot open/i)
+    expect(screen.queryByRole('button', { name: /open with your passkey/i })).toBeNull()
     expect(mock.getCalls, 'the pairing screen opened a passkey sheet on arrival').toBe(0)
-    expect(asked, 'the pairing screen reached for a copy nobody asked for').not.toHaveBeenCalled()
-  })
-
-  it('says there is nothing saved, rather than showing a fault', async () => {
-    // A save can fail or a platform can lack a recovery key. That is not a
-    // pairing fault.
-    mock = installMockAuthenticator()
-    // A passkey that exists and has never escrowed anything. Without one the
-    // authenticator answers NotAllowedError — the same DOMException a
-    // dismissed sheet gives — and no platform tells those two apart, so the
-    // screen stays quiet, which is what a dismissal has to do.
-    await enrollWrappingKey(memoryVaultStore())
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
-
-    render(Pair, { props: { onPaired: vi.fn() } })
-    ;(await screen.findByRole('button', { name: /open with your passkey/i })).click()
-
-    await vi.waitFor(() =>
-      expect((document.body.textContent ?? '').replace(/\s+/g, ' ')).toMatch(
-        /Nothing was saved for this passkey/i
-      )
-    )
-    // Still on the screen it started on, with the scan still offered.
-    expect(screen.getByRole('button', { name: /open with your passkey/i })).toBeTruthy()
-  })
-
-  it('offers a way back when the passkey ceremony stalls', async () => {
-    mock = installMockAuthenticator()
-    // A ceremony that never answers: no sheet ever came and the promise
-    // never settles. The screen must still have an exit that is not the OS.
-    Object.defineProperty(navigator, 'credentials', {
-      value: { get: () => new Promise(() => {}) },
-      configurable: true,
-    })
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
-
-    render(Pair, { props: { onPaired: vi.fn() } })
-    ;(await screen.findByRole('button', { name: /open with your passkey/i })).click()
-
-    expect(await screen.findByRole('heading', { name: /checking/i })).toBeTruthy()
-    ;(await screen.findByRole('button', { name: /cancel/i })).click()
-    // Back where it started, with every way in offered again.
-    expect(await screen.findByRole('button', { name: /open with your passkey/i })).toBeTruthy()
+    expect(asked, 'the pairing screen reached for the network on arrival').not.toHaveBeenCalled()
   })
 })
 
@@ -177,7 +135,6 @@ describe('a home already saved on this phone', () => {
       label: 'Home',
       cloudHome: 'fjzyr67buzpyncqmjliwgezvde',
       boxStaticKey: new Uint8Array(32).fill(7),
-      rendezvousSecret: new Uint8Array(32).fill(9),
       addedAtMs: 1,
       lastSeenAtMs: 1,
     } satisfies StoredSite)
@@ -262,7 +219,7 @@ describe('arriving for the first time', () => {
     })
   }
 
-  it('names the exact local dashboard path and the conditional recovery path', async () => {
+  it('names the exact local dashboard path and the way back', async () => {
     render(Pair, { props: { onPaired: vi.fn() } })
 
     const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
@@ -270,11 +227,8 @@ describe('arriving for the first time', () => {
     expect(said).toMatch(/Settings → FTW app/i)
     expect(said).toMatch(/Show pairing code/i)
     expect(said).toMatch(/not printed on the Raspberry Pi/i)
-    expect(screen.getByRole('button', { name: /open with your passkey/i })).toBeTruthy()
-    expect(said).toMatch(/sealed recovery copy/i)
-    expect(said).toMatch(/If that passkey supports recovery and the save reaches Sourceful/i)
-    expect(said).toMatch(/If not, pairing still works; a new Settings QR is the way back/i)
-    expect(said).not.toMatch(/FTW also saves a sealed recovery copy/i)
+    expect(said).toMatch(/If this phone loses its key, a new Settings QR is the way back/i)
+    expect(said).not.toMatch(/sealed recovery copy/i)
   })
 
   it('starts a demo only after the person asks', async () => {
@@ -396,8 +350,7 @@ describe('arriving with no box yet', () => {
 /* A browser with no camera.
  *
  * Without getUserMedia the scan button is gone. The screen used to go on
- * saying "scan the QR here" with nothing to scan with, and the only way in
- * left was a passkey that may never have saved anything. The box copies the
+ * saying "scan the QR here" with nothing to scan with. The box copies the
  * same link its QR holds, so that link is the way in.
  */
 describe('pairing without a camera', () => {
@@ -546,7 +499,6 @@ describe('the FTW Cloud terms at pairing', () => {
 
   it('accepts the terms for the home it pairs, and asks nothing more', async () => {
     mock = installMockAuthenticator()
-    // The sealed copy goes out in the background; nothing here needs it.
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
     const link = buildEnrollmentUrl({
       boxStaticPublic: new Uint8Array(32).fill(0xcc),
@@ -583,7 +535,6 @@ describe('the FTW Cloud terms at pairing', () => {
         label: 'Home',
         cloudHome: 'fjzyr67buzpyncqmjliwgezvde',
         boxStaticKey: new Uint8Array(32).fill(7),
-        rendezvousSecret: new Uint8Array(32).fill(9),
         addedAtMs: 1,
         lastSeenAtMs: 1,
       } satisfies StoredSite)

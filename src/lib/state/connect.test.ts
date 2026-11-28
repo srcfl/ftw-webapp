@@ -34,7 +34,7 @@ function setup() {
 describe('the shipped connect and pairing path', () => {
   it('keeps QR v3 home and pairs through Cloud without constructing a relay', async () => {
     const h = setup()
-    const paired = await pairWithBox(h.link(true), { holdCopy: false })
+    const paired = await pairWithBox(h.link(true))
     expect((await loadSite(paired.site.siteId))!.cloudHome).toBe(HOME)
     const carrier = await connectToSite(paired.site.siteId, { makeCloud: h.cloud })
     const session = new Session({ build: 'new-home' })
@@ -47,9 +47,33 @@ describe('the shipped connect and pairing path', () => {
     expect((await loadSite(paired.site.siteId))!.cloudKey).toHaveLength(65)
   })
 
+  it('keeps no relay secret and no sealed copy from a new pairing', async () => {
+    const h = setup()
+    const paired = await pairWithBox(h.link(true))
+    const row = (await loadSite(paired.site.siteId))! as unknown as Record<string, unknown>
+    expect(row).not.toHaveProperty('rendezvousSecret')
+    expect(row).not.toHaveProperty('escrow')
+    expect(h.sockets, 'pairing itself opened a socket').toHaveLength(0)
+  })
+
+  it('still opens a home whose row the relay and the sealed copy wrote to', async () => {
+    const h = setup()
+    const paired = await pairWithBox(h.link(true))
+    const database = await db()
+    const row = (await loadSite(paired.site.siteId))!
+    await database.put('sites', { ...row, rendezvousSecret: new Uint8Array(32).fill(4), escrow: true } as typeof row)
+    const carrier = await connectToSite(paired.site.siteId, { makeCloud: h.cloud })
+    const session = new Session({ build: 'old-row' })
+    cleanup.push(() => session.close())
+    session.connect(carrier)
+    await settle()
+    expect(h.errors).toEqual([])
+    expect(session.state.phase).toBe('streaming')
+  })
+
   it('asks an old installation to pair again before opening any socket', async () => {
     const h = setup()
-    const paired = await pairWithBox(h.link(true), { holdCopy: false })
+    const paired = await pairWithBox(h.link(true))
     const database = await db()
     const row = (await loadSite(paired.site.siteId))!
     delete row.cloudHome
@@ -62,7 +86,7 @@ describe('the shipped connect and pairing path', () => {
 
   it('refuses an old QR before asking for a passkey', async () => {
     const h = setup()
-    await expect(pairWithBox(h.link(false), { holdCopy: false })).rejects.toMatchObject({ code: 'E_QR_HOME' })
+    await expect(pairWithBox(h.link(false))).rejects.toMatchObject({ code: 'E_QR_HOME' })
     expect(await (await db()).getAll('sites')).toHaveLength(0)
     expect(h.sockets).toHaveLength(0)
   })

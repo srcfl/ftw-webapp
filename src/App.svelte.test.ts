@@ -53,7 +53,7 @@ globalThis.ResizeObserver ??= QuietResizeObserver as unknown as typeof ResizeObs
  *
  * `openCarrier` is how a test says something else happened. The floor tests
  * below hand it the real connectToSite, because what they are about is what
- * the disk holds — no key, no rendezvous secret — and the refusals that come
+ * the disk holds — no key, no home id — and the refusals that come
  * of it belong to that file rather than to a stub of it.
  */
 const seam = vi.hoisted(() => ({
@@ -165,7 +165,6 @@ async function pairPhone(siteId: string) {
     label: 'Home',
     cloudHome: 'fjzyr67buzpyncqmjliwgezvde',
     boxStaticKey: new Uint8Array(32).fill(7),
-    rendezvousSecret: new Uint8Array(32).fill(9),
     addedAtMs: Date.UTC(2026, 6, 1),
     lastSeenAtMs: Date.now(),
   }
@@ -821,13 +820,13 @@ describe('the way back, for a phone that cannot get in', () => {
   }
 
   /** A home on the disk, with whatever this phone is missing left out. */
-  async function homeOnDisk(opts: { key?: boolean; rendezvous?: boolean } = {}) {
+  async function homeOnDisk(opts: { key?: boolean; home?: boolean } = {}) {
     const database = await db()
     const row: StoredSite = {
       siteId: HOME_ID,
       label: 'Home',
       boxStaticKey: new Uint8Array(32).fill(7),
-      ...(opts.rendezvous === false ? {} : { cloudHome: 'fjzyr67buzpyncqmjliwgezvde', rendezvousSecret: new Uint8Array(32).fill(9) }),
+      ...(opts.home === false ? {} : { cloudHome: 'fjzyr67buzpyncqmjliwgezvde' }),
       addedAtMs: Date.UTC(2026, 6, 1),
       lastSeenAtMs: Date.now(),
     }
@@ -887,10 +886,11 @@ describe('the way back, for a phone that cannot get in', () => {
 
     await takeTheWayBack(/won't let this phone in/i)
 
-    // The two ways that work with no key: a new QR from the box dashboard and the
-    // sealed copy a passkey opens.
+    // The way that works with no key, as on the iPhone: a new QR from the box
+    // dashboard. Nothing off this phone holds a copy of the key.
     await screen.findByRole('button', { name: /scan the pairing qr/i }, { timeout: 4_000 })
-    expect(buttonSaying(/open with your passkey/i), 'the sealed copy was not offered').toBeDefined()
+    expect(buttonSaying(/open with your passkey/i), 'offered a sealed copy that no longer exists').toBeUndefined()
+    expect(said()).toMatch(/If this phone loses its key, a new Settings QR is the way back/)
   })
 
   it('does not say it is reaching a box it can never reach', async () => {
@@ -942,10 +942,9 @@ describe('the way back, for a phone that cannot get in', () => {
     await takeTheWayBack(/won't let this phone in/i)
     await screen.findByText(/Welcome back/i, undefined, { timeout: 4_000 })
 
-    // A passkey copy would put back the same key the box refused. The current
-    // box offers a fresh Settings QR, not a spoken code. Its link may be
-    // pasted; no field takes a code.
-    expect(buttonSaying(/open with your passkey/i), 'offered a copy of the key it was refused for').toBeUndefined()
+    // The current box offers a fresh Settings QR, not a spoken code. Its link
+    // may be pasted; no field takes a code.
+    expect(buttonSaying(/open with your passkey/i)).toBeUndefined()
     expect(buttonSaying(/scan a new pairing qr/i)).toBeDefined()
     expect([...document.querySelectorAll('input')].map((field) => field.id)).toEqual(['pair-link'])
   })
@@ -971,7 +970,7 @@ describe('the way back, for a phone that cannot get in', () => {
 
   it('reaches it from a row that cannot find its box at all', async () => {
     // A row from before Cloud has no home id. The owner pairs again.
-    await homeOnDisk({ rendezvous: false })
+    await homeOnDisk({ home: false })
     render(App)
 
     await vi.waitFor(() => expect(said()).toMatch(/pair this home again/i), {
@@ -985,7 +984,7 @@ describe('the way back, for a phone that cannot get in', () => {
       'offered to open a home it cannot reach, which lands straight back here'
     ).toBeUndefined()
     expect(buttonSaying(/scan a new pairing qr/i)).toBeUndefined()
-    expect(buttonSaying(/open with your passkey/i)).toBeDefined()
+    expect(buttonSaying(/open with your passkey/i)).toBeUndefined()
   })
 
   it('is a way back and not another dead end', async () => {

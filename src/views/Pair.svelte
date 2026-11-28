@@ -34,8 +34,8 @@
      *
      * Null on the ordinary path — a phone with nothing paired, or one whose
      * box has simply gone quiet. Set when no carrier could be built at all:
-     * no key, no record of the home, no rendezvous secret to find the box
-     * with. That distinction decides what may be offered here, because opening
+     * no key, no record of the home, no home id to find the box with. That
+     * distinction decides what may be offered here, because opening
      * the saved home needs something this phone is missing. See
      * $lib/state/connect, which owns the sentence.
      */
@@ -76,23 +76,9 @@
     | 'scanning'
     | 'pairing'
     | 'error'
-    | 'recovering'
-    | 'choosing'
     | 'demoing'
 
   let stage = $state<Stage>('intro')
-
-  /**
-   * Homes a sealed copy at Sourceful was holding for this passkey.
-   *
-   * Never fetched on arrival. Reading them costs a Face ID prompt, and a
-   * prompt nobody asked for is the one thing this screen must not open with —
-   * so it is a button, and someone who has never used the escrow never sees a
-   * sheet at all. See $lib/identity/escrow.
-   */
-  let recovered = $state<{ siteId: string; label: string; fingerprint: string }[]>([])
-  /** Index into `recovered`, kept apart from the objects the adopt path needs. */
-  let held: import('$lib/identity/escrow').RecoveredHome[] = []
 
   /**
    * A device that is already enrolled and already knows a site.
@@ -123,8 +109,8 @@
    * Whether this phone can still open the home it holds.
    *
    * A key and a row are what opening the home again needs. With a `problem`
-   * that path cannot work, so the two complete recovery paths remain: a new
-   * pairing QR from FTW Settings, and the sealed copy opened by a passkey.
+   * that path cannot work, so the way back is a new pairing QR from FTW
+   * Settings, as on the iPhone.
    */
   const canOpen = $derived(known !== null && problem === null)
 
@@ -249,60 +235,6 @@
     }
   }
 
-  /**
-   * Ask the passkey what Sourceful is holding.
-   *
-   * Three answers and they are nothing alike on screen: homes to choose from,
-   * nothing held at all — which can happen when a save failed or the phone
-   * could not make a recovery key — and a copy that will not open. In both
-   * cases a new pairing QR is the way back.
-   */
-  async function recover() {
-    stage = 'recovering'
-    message = ''
-    try {
-      const { recoverFromEscrow } = await import('$lib/identity/escrow')
-      held = await recoverFromEscrow()
-      if (held.length === 0) {
-        stage = 'intro'
-        message =
-          'Nothing was saved for this passkey. Open Settings → FTW app in your box dashboard and scan a new pairing code instead.'
-        return
-      }
-      recovered = held.map((home) => ({
-        siteId: home.siteId,
-        label: home.label,
-        fingerprint: home.fingerprint,
-      }))
-      stage = 'choosing'
-    } catch (err) {
-      if (err instanceof Error && err.name === 'NotAllowedError') {
-        // The sheet was dismissed. Not a fault and not worth an error voice.
-        stage = 'intro'
-        return
-      }
-      stage = 'intro'
-      const help = (err as { help?: unknown } | null)?.help
-      message =
-        typeof help === 'string'
-          ? help
-          : "That didn't work. Open Settings → FTW app in your box dashboard and scan a new pairing code instead."
-    }
-  }
-
-  async function adopt(index: number) {
-    stage = 'pairing'
-    try {
-      const { adoptRecoveredHome } = await import('$lib/identity/escrow')
-      const siteId = await adoptRecoveredHome(held[index]!)
-      onPaired({ siteId } as PairedSite)
-    } catch (err) {
-      stage = 'error'
-      const help = (err as { help?: unknown } | null)?.help
-      message = typeof help === 'string' ? help : "That didn't work. Try scanning the code instead."
-    }
-  }
-
   async function tryDemo() {
     if (!onTryDemo) return
     stage = 'demoing'
@@ -395,7 +327,7 @@
 <section class="pair">
   {#if inSafariTab && (stage === 'intro' || stage === 'error')}
     <h1>Install FTW first</h1>
-    <p>Add FTW to your Home Screen before you connect a box or restore a saved home.</p>
+    <p>Add FTW to your Home Screen before you connect a box.</p>
     {#if message}
       <p class="problem">{message}</p>
     {/if}
@@ -440,22 +372,6 @@
   {:else if stage === 'demoing'}
     <h1>Starting the demo</h1>
     <p>Loading a simulated home.</p>
-  {:else if stage === 'recovering'}
-    <h1>Checking</h1>
-    <p>Asking your passkey what it can open.</p>
-    <button class="quiet" onclick={cancel}>Cancel</button>
-  {:else if stage === 'choosing'}
-    <!-- Named by fingerprint as well as label, for the same reason the offer
-         above a scanned link is: two homes with the same name are two
-         different boxes, and only one of them is yours. -->
-    <h1>{recovered.length === 1 ? 'Your home is here' : 'Pick a home to open'}</h1>
-    <p>Your passkey opened a sealed copy. Nothing was sent to your box.</p>
-    {#each recovered as home, index (home.siteId)}
-      <button class="primary" onclick={() => void adopt(index)}>
-        Open {home.label} <span class="num">{home.fingerprint}</span>
-      </button>
-    {/each}
-    <button class="quiet" onclick={cancel}>Not now</button>
   {:else if offered}
     <!-- A link arrived. What it points at is shown before anything is
          trusted, and switching an already-paired app is named as what it is
@@ -498,8 +414,7 @@
       {:else if canOpen}
         Your key is still on this phone — nothing to set up again.
       {:else}
-        Connect your own box, open a home saved with your passkey, or try a
-        live simulated home first.
+        Connect your own box, or try a live simulated home first.
       {/if}
     </p>
 
@@ -535,8 +450,6 @@
     {/if}
 
     {#if !canOpen}
-      <!-- Both complete paths are visible: a new box uses its Settings QR,
-           while a saved home uses its passkey. -->
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Connect your own box</h2>
         <p class="not-printed">
@@ -557,10 +470,8 @@
         </ol>
         <p class="security-note">
           Next, a supported phone asks for Face ID or Touch ID to protect your
-          FTW key. There is no FTW account or password. If that passkey supports
-          recovery and the save reaches Sourceful, FTW keeps a sealed recovery
-          copy that Sourceful cannot open. If not, pairing still works; a new
-          Settings QR is the way back.
+          FTW key. There is no FTW account or password. If this phone loses its
+          key, a new Settings QR is the way back.
         </p>
         <p class="security-note">{cloudNotice}</p>
         {#if camera}
@@ -585,19 +496,6 @@
           </p>
         </details>
       </section>
-
-      <div class="ways">
-        <!-- Asking costs a Face ID prompt, so it stays a thing someone
-             presses rather than a check on arrival: nothing may stand in
-             front of the first frame, and a passkey that never saved a copy
-             is told so once, because it asked. -->
-        <button class="way" onclick={() => void recover()}>
-          <span class="way-title">Open with your passkey</span>
-          <span class="way-note">
-            Used FTW before? Ask Face ID or Touch ID for a saved home.
-          </span>
-        </button>
-      </div>
     {/if}
 
     <!-- A screen opened from a home has to lead back to it. Without this the
@@ -841,38 +739,6 @@
   .key {
     color: var(--fg-label);
     font-weight: 600;
-  }
-
-  /* The recovery action has the same card weight as box setup. */
-  .ways {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    width: 100%;
-  }
-
-  .way {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
-    width: 100%;
-    padding: var(--space-4);
-    text-align: left;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-  }
-
-  .way-title {
-    font-size: 16px;
-    font-weight: 500;
-    color: var(--fg);
-  }
-
-  .way-note {
-    font-size: 13px;
-    color: var(--fg-dim);
   }
 
   .viewfinder {

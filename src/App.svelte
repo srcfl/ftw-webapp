@@ -434,7 +434,7 @@
    * quietly stopped moving.
    *
    * Which box is decided by the id, not by how the app started: the simulator
-   * has a reserved one, so a real pairing in the same browser takes the relay
+   * has a reserved one, so a real pairing in the same browser takes the Cloud
    * path. The store is passed rather than read, so a feed can never attach
    * itself to whichever store happens to be current when its import lands.
    */

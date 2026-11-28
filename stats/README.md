@@ -28,27 +28,29 @@ Cloud; the Worker reads its public view at `/v1/fleet/public`, where every repor
 The installation estimate divides reports from the last seven complete UTC
 days by seven, then rounds to a whole installation. Core normally reports
 once a day. Missing or privacy-withheld days hide the estimate; stale source
-data is marked. Opt-outs, offline boxes, failed sends, restarts and test boxes
+data is marked. Boxes with FTW Cloud off, offline boxes, failed sends, restarts and test boxes
 can change it. It estimates active reporting installations, not people or
 all installations ever made. Cloud holds imported relay history, so the page
 uses the Cloud view in place of the archive and never adds them together. The separate usage
 policy below supplies installation, capacity and energy cells. Never merge
 these two report types or treat check-ins as people.
 
-Energy comes from FTW Cloud's anonymous daily energy reports, at
-`/v1/energy/public`. Each box sends one report per closed UTC day: the date
-and six whole-kWh sums. It goes through an independent Oblivious HTTP relay,
-so Cloud never learns which box sent it. Cloud lists a day only once no
-report may still name it, four days after it ends, and only with at least
-five reports. The Worker parses that feed strictly, keeps the latest copy and
-shows the newest public day and the sum over the public days of the last 30.
-These are reports, not homes; never add them to the hourly usage cells. Once
-Core names the relay, the fleet report takes it too, as a separate message at
-its own time; `/v1/fleet/public` does not change.
+Statistics are part of FTW Cloud's terms (srcfl/ftw#2112). Only a box with
+FTW Cloud on sends them; a box without Cloud sends nothing. Its daily fleet
+report carries no box id and goes straight to FTW Cloud's `/v1/fleet`, which
+sees the box's address while the request is open.
 
-The signed legacy ingest route stays for compatibility. It accepts group
-counters only, never routed frames, room handles, box ids, serials, IP
-addresses, site names or raw household reports.
+Energy comes from FTW Cloud's daily energy reports, at `/v1/energy/public`:
+one report per box and closed UTC day, the date and six whole-kWh sums, with
+no box id. No box sends them yet, so the feed lists days with no values.
+Cloud lists a day only once no report may still name it, four days after it
+ends, and only with at least five reports. The Worker parses that feed
+strictly, keeps the latest copy and shows the newest public day and the sum
+over the public days of the last 30. These are reports, not homes; never add
+them to the hourly usage cells.
+
+The relay's ingest route is gone. What it stored stays, read-only, until
+the retention rules below remove it.
 
 ## Set up
 
@@ -60,15 +62,14 @@ npx wrangler d1 create ftw-project-stats
 npx wrangler d1 migrations apply ftw-project-stats --config stats/wrangler.jsonc --remote
 ```
 
-Set three Worker secrets:
+Set two Worker secrets:
 
 ```sh
 npx wrangler secret put GITHUB_TOKEN --config stats/wrangler.jsonc
 npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN --config stats/wrangler.jsonc
-npx wrangler secret put RELAY_INGEST_SECRET --config stats/wrangler.jsonc
 ```
 
-A fourth, `CLOUD_OPS_KEY`, opens FTW Cloud's internal feed. FTW Cloud holds
+A third, `CLOUD_OPS_KEY`, opens FTW Cloud's internal feed. FTW Cloud holds
 only its SHA-256; srcfl/ftw-cloud `deploy/README.md` ("Watching it") shows
 how to make both. Without the key the collector waits.
 
@@ -96,16 +97,6 @@ Use a policy made for this app and include the GitHub organization `srcfl`.
 Do not add GitHub as a separate login-method Include rule: Access joins Include
 rules with OR, which would let any GitHub user through.
 
-Historical relay export configuration (retired; do not set up again):
-
-```sh
-RELAY_STATS_EXPORT_URL=https://stats.ftw.energy/api/ingest/relay
-RELAY_STATS_EXPORT_SECRET=replace_with_the_same_secret
-```
-
-The retired relay exporter used to retry every five minutes. It is no longer
-a source for current activity.
-
 ## Retention
 
 The hourly cleanup keeps only the data each dashboard window needs:
@@ -118,9 +109,8 @@ The hourly cleanup keeps only the data each dashboard window needs:
 - 30 UTC days of GitHub traffic, referrers and popular paths;
 - the last 7 complete UTC days of site traffic.
 
-Relay ingest also applies the 90-day relay and fleet limits, so those two
-tables stay bounded even if a scheduled collection fails. Rows outside these
-windows are deleted, not only hidden from dashboard queries.
+Rows outside these windows are deleted, not only hidden from dashboard
+queries.
 
 ## Metric meanings
 
@@ -151,17 +141,15 @@ stale and privacy-withheld values remain distinct from zero.
 
 The paired Core and Cloud changes implement policy
 `ftw-project-stats-2026-10-v2`. Statistics are included for all Cloud users
-under updated Cloud terms. Local users receive a separate Yes/No question,
-with Yes suggested and no upload before an answer. Earlier choices do not
-accept the new scope. Cloud must also advertise the exact
+under the current Cloud terms; a box without Cloud sends nothing, and there
+is no separate question. Cloud must also advertise the exact
 policy after the C8 DPIA review. An HTTP 503 with `FTW-Statistics-State: disabled`
 is an expected waiting state, not a collector failure. Until those changes are deployed
 and boxes report, the page shows an awaiting-source state. The public view
 requires at least 20 homes per cell and no home above 30 percent of a sum.
 
 Relay is retired. Earlier relay reports remain as an archive; they are
-check-ins, never unique users or installations. The legacy signed ingest
-route remains for compatibility and is not the Cloud usage source. GitHub
+check-ins, never unique users or installations. GitHub
 charts keep saved subtotals with repo coverage; star lines break when the
 set changes, so adding repositories cannot look like organic growth.
 

@@ -13,7 +13,6 @@
     "build": "vite build",
     "build:stats": "WRANGLER_WRITE_LOGS=0 wrangler deploy --dry-run --config stats/wrangler.jsonc --outdir stats/dist",
     "preview": "vite preview",
-    "relay": "node relay/src/main.ts",
     "icons": "node scripts/make-icons.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json && npm run check:stats",
     "check:stats": "tsc -p stats/tsconfig.json && npm run types:stats -- --check",
@@ -39,7 +38,8 @@
     "typescript": "^5.9.3",
     "vite": "^8.2.0",
     "vitest": "^4.1.10",
-    "wrangler": "^4.118.0"
+    "wrangler": "^4.118.0",
+    "ws": "^8.21.2"
   },
   "dependencies": {
     "@noble/ciphers": "^2.2.0",
@@ -48,7 +48,6 @@
     "cbor2": "^2.3.0",
     "idb": "^8.0.3",
     "jose": "^6.2.8",
-    "jsqr": "^1.4.0",
-    "ws": "^8.21.2"
+    "jsqr": "^1.4.0"
   }
 }

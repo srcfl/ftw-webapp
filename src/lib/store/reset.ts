@@ -83,7 +83,7 @@ export async function forgetEverything(vault: VaultStore): Promise<void> {
   } catch {
     // The rows are gone, so this device is signed out whatever happens here.
     // A surviving device key reaches nothing without a pinned box key and a
-    // rendezvous secret, and the next pairing reuses it — which is what it
+    // home id, and the next pairing reuses it — which is what it
     // does for a phone that never signed out at all. Nothing to report and
     // nothing for anyone to do.
   }

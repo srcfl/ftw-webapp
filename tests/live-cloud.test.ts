@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-// Run Core's TestLiveBoxForTheiPhone with its relay unreachable and a local
+// Run Core's TestLiveBoxForTheiPhone against a local
 // ftwcloudd. FTW_LIVE_CLOUD_DIR holds pair.url, ca.pem and noise.pub.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { OP_SET_MODE } from '$lib/protocol/messages'
 
 const DIR = process.env['FTW_LIVE_CLOUD_DIR']
 const live = DIR ? describe : describe.skip
-live('the web client through real ftwcloudd and Core, with the relay unreachable', () => {
+live('the web client through real ftwcloudd and Core', () => {
   it('pairs, streams, confirms 30 commands and resumes five times', async () => {
     const read = (name: string) => readFileSync(`${DIR}/${name}`, 'utf8').trim()
     const ca = read('ca.pem')
@@ -27,7 +27,7 @@ live('the web client through real ftwcloudd and Core, with the relay unreachable
     await resetIdentity(openVaultStore())
     const session = new Session({ build: 'cloud-e2e' })
     try {
-      const { site } = await pairWithBox(read('pair.url'), { holdCopy: false })
+      const { site } = await pairWithBox(read('pair.url'))
       const start = performance.now()
       const carrier = await connectToSite(site.siteId, { makeCloud: opts => new CloudTunnelCarrier({ ...opts,
         url: process.env['FTW_LIVE_CLOUD_URL'] ?? 'wss://127.0.0.1:18843/v1/app',
