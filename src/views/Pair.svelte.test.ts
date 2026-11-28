@@ -10,6 +10,7 @@ import {
   isEnrolled,
   memoryVaultStore,
   openVaultStore,
+  resetIdentity,
 } from '$lib/identity/vault'
 import { db, type StoredSite } from '$lib/store/db'
 
@@ -490,5 +491,81 @@ describe('pairing without a camera', () => {
     // A computer with a camera API and the box open in the next tab still
     // pastes the link.
     expect(screen.getByLabelText(/or paste the pairing link/i)).toBeTruthy()
+  })
+})
+
+/* Pairing is how the FTW Cloud terms are accepted, as on the iPhone: one line
+ * under the pair action, linked to the terms, and no second question. */
+describe('the FTW Cloud terms at pairing', () => {
+  let mock: MockAuthenticator | null = null
+
+  /** Neither Node nor jsdom gives this environment a localStorage. */
+  function stubStorage(): Storage {
+    const map = new Map<string, string>()
+    return {
+      get length() {
+        return map.size
+      },
+      clear: () => map.clear(),
+      getItem: (k: string) => map.get(k) ?? null,
+      key: (i: number) => [...map.keys()][i] ?? null,
+      removeItem: (k: string) => void map.delete(k),
+      setItem: (k: string, v: string) => void map.set(k, v),
+    }
+  }
+
+  beforeEach(async () => {
+    document.body.replaceChildren()
+    vi.stubGlobal('localStorage', stubStorage())
+    // A key an earlier case enrolled belongs to a passkey this one lacks.
+    await resetIdentity(openVaultStore())
+    const database = await db()
+    for (const row of await database.getAll('sites')) await database.delete('sites', row.siteId)
+  })
+
+  afterEach(() => {
+    mock?.uninstall()
+    mock = null
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  function termsLinks(): HTMLAnchorElement[] {
+    return screen.getAllByRole('link', { name: 'By pairing you accept the FTW Cloud terms.' }) as HTMLAnchorElement[]
+  }
+
+  it('says so under the pair action and opens the terms', async () => {
+    render(Pair, { props: { onPaired: vi.fn() } })
+    const setup = screen.getByRole('region', { name: /connect your own box/i })
+    const [line] = termsLinks()
+    expect(setup.contains(line!), 'the line left the pair action').toBe(true)
+    expect(line!.href).toBe('https://ftw.energy/privacy#statistics')
+    expect(line!.target).toBe('_blank')
+    expect(line!.rel).toMatch(/noopener/)
+  })
+
+  it('accepts the terms for the home it pairs, and asks nothing more', async () => {
+    mock = installMockAuthenticator()
+    // The sealed copy goes out in the background; nothing here needs it.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    const link = buildEnrollmentUrl({
+      boxStaticPublic: new Uint8Array(32).fill(0xcc),
+      pairingCode: new Uint8Array(16).fill(1),
+      rendezvousSecret: new Uint8Array(32).fill(2),
+      lanHint: '',
+      home: 'fjzyr67buzpyncqmjliwgezvde',
+    })
+    const onPaired = vi.fn()
+    render(Pair, { props: { fragment: '#' + link.split('#')[1], onPaired } })
+
+    await screen.findByRole('heading', { name: /connect this box\?/i })
+    expect(termsLinks()).toHaveLength(1)
+    ;(await screen.findByRole('button', { name: /connect this box/i })).click()
+    await vi.waitFor(() => expect(onPaired).toHaveBeenCalledOnce())
+
+    const { siteId } = onPaired.mock.calls[0]![0] as { siteId: string }
+    const { owesGrant } = await import('$lib/state/cloud-terms')
+    expect(owesGrant(siteId), 'the box is owed the grant pairing accepted').toBe(true)
+    expect(screen.queryByRole('button', { name: /accept/i }), 'a second question').toBeNull()
   })
 })

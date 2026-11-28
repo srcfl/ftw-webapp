@@ -15,6 +15,7 @@
   import { EnrollmentError } from '$lib/identity/enrollment'
   import { readPastedLink } from '$lib/identity/paste'
   import { APP_ORIGIN } from '$lib/identity/origin'
+  import { acceptByPairing, PAIRING_NOTE, TERMS_URL } from '$lib/state/cloud-terms'
 
   interface Props {
     onPaired: (site: PairedSite) => void
@@ -228,6 +229,9 @@
     stage = 'pairing'
     try {
       const { site } = await pairWithBox(raw)
+      // The line under the pair action says pairing accepts the FTW Cloud
+      // terms. The box gets the grant once this phone reaches it as owner.
+      acceptByPairing(site.siteId)
       onPaired(site)
     } catch (err) {
       stage = 'error'
@@ -368,6 +372,12 @@
   </form>
 {/snippet}
 
+{#snippet termsNote()}
+  <!-- Pairing accepts the FTW Cloud terms; a tap opens them. The iPhone's
+       line, under the same actions. -->
+  <a class="terms" href={TERMS_URL} target="_blank" rel="noopener noreferrer">{PAIRING_NOTE}</a>
+{/snippet}
+
 {#snippet demoOffer()}
   {#if onTryDemo}
     <section class="demo" aria-labelledby="demo-title">
@@ -477,6 +487,7 @@
         history.replaceState(null, '', '/')
       }}>Not now</button
     >
+    {@render termsNote()}
   {:else}
     <h1>{problem ? 'Get this phone back in' : canOpen ? 'Welcome back' : 'Connect FTW'}</h1>
     <p>
@@ -563,6 +574,7 @@
           {@render pasteLink('Paste the pairing link', true)}
           <p class="hint">Or scan the QR with your phone's camera.</p>
         {/if}
+        {@render termsNote()}
         <details>
           <summary>Can't see Show pairing code?</summary>
           <p>
@@ -738,6 +750,18 @@
   .security-note {
     font-size: 13px;
     color: var(--fg-muted);
+  }
+
+  /* A footnote that opens the terms: quiet, but plainly a link. */
+  .terms {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 13px;
+    color: var(--fg-dim);
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-underline-offset: 3px;
   }
 
   .setup ol {

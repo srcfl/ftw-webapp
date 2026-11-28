@@ -30,12 +30,16 @@
 import { DAY_ANCHOR_PERMILLE, sample, stepSoc, type HouseConfig, type Reading } from './energy'
 import { simulatedJournal } from './journal'
 import { OP_PLANNER_PREFS_SET, OP_SET_MODE, ROLE_OWNER, ROLE_VIEWER, type Plan, type Role } from '$lib/protocol/messages'
-import { roleHasScope } from '$lib/protocol/contract'
+import { CLOUD_SCOPES, roleHasScope } from '$lib/protocol/contract'
 import { wireBytes } from '$lib/protocol/frame'
 import { buildEnrollmentUrl } from '$lib/identity/enrollment'
 import { encodeBase64url } from '$lib/identity/base64url'
 import type { SimRestart, SimUpdate } from './update'
 import type { SimCars } from './cars'
+/** The box's FTW Cloud terms and the statistics policy they include. */
+const SIM_CLOUD_POLICY = 'ftw-cloud-2026-10-v3'
+const SIM_STATS_POLICY = 'ftw-project-stats-2026-10-v3'
+
 /**
  * The rule types the box's notifications engine knows — the catalogue kinds
  * plus the engine's own older events. The box's list, not the app's: an app
@@ -182,6 +186,12 @@ const ROUTES: Record<string, RouteFacts> = {
 
   // Owner recovery: a late restart is the same instruction, only later.
   'POST /api/restart': { tier: 'configure' },
+
+  // FTW Cloud. The handlers admit only the home's owner over a session; the
+  // grant needs no ceremony, as the box cannot check the app's.
+  'GET /api/cloud': { tier: 'read' },
+  'GET /api/cloud/stats-policy': { tier: 'read' },
+  'POST /api/cloud/grant': { tier: 'configure', noStepUp: true },
 
   // At the box, in the house. A credential, a whole file, or a person needed
   // in the room.
@@ -383,6 +393,13 @@ export class SimApi {
   #testPushes = 0
   /** How many times this box was asked to restart, for a test to look at. */
   #restarts = 0
+  /**
+   * The FTW Cloud grant as the box holds it: off until an owner grants it,
+   * then the terms it was granted under.
+   */
+  #cloud: { on: boolean; policy: string } = { on: false, policy: '' }
+  /** Grants asked for, for a test to look at. */
+  #cloudGrants = 0
   #plannerPrefs?: () => Record<string, unknown>
 
   /**
@@ -470,6 +487,16 @@ export class SimApi {
   /** Restarts this box was asked for, for a test to look at. */
   get restarts(): number {
     return this.#restarts
+  }
+
+  /** The FTW Cloud grant, and how many grants were asked for. */
+  get cloud(): { on: boolean; policy: string; grants: number } {
+    return { ...this.#cloud, grants: this.#cloudGrants }
+  }
+
+  /** The owner accepted the terms on the box's own page. */
+  acceptCloudOnBox(): void {
+    this.#cloud = { on: true, policy: SIM_CLOUD_POLICY }
   }
 
   /**
@@ -627,6 +654,20 @@ export class SimApi {
       this.#restarts += 1
       return json(202, { status: 'restarting' })
     }
+    if (route === 'GET /api/cloud' || route === 'GET /api/cloud/stats-policy' || route === 'POST /api/cloud/grant') {
+      if (req.role !== ROLE_OWNER) return json(403, { error: "only this home's owner can see or change FTW Cloud" })
+      if (route === 'GET /api/cloud') return json(200, this.#cloudStatus())
+      if (route === 'GET /api/cloud/stats-policy') {
+        return json(200, {
+          available: false,
+          policy: SIM_STATS_POLICY,
+          cloud_scopes: [...CLOUD_SCOPES],
+          cloud_policy: SIM_CLOUD_POLICY,
+          cloud_includes_statistics: true,
+        })
+      }
+      return this.#cloudGrant(req.body)
+    }
 
     const update = this.#opts.update
     if (update && route === 'GET /api/version/check') return answer(update.check())
@@ -686,6 +727,36 @@ export class SimApi {
     // on a box, where a tier is written on the same line as the handler, and
     // no test should lean on it.
     return json(404, { error: 'not found' })
+  }
+
+  /** GET /api/cloud as cloudlink.Status marshals it, the fields an app reads. */
+  #cloudStatus(): Record<string, unknown> {
+    const accepted = this.#cloud.on && this.#cloud.policy === SIM_CLOUD_POLICY
+    return {
+      state: this.#cloud.on ? 'on' : 'off',
+      cloudPolicy: this.#cloud.policy,
+      cloudTermsAccepted: accepted,
+      statisticsPolicy: accepted ? SIM_STATS_POLICY : '',
+      statisticsActive: accepted,
+      connected: this.#cloud.on,
+    }
+  }
+
+  /** POST /api/cloud/grant {scopes, policy}: the current terms and Cloud scopes only. */
+  #cloudGrant(raw: Uint8Array | null): ApiAnswer {
+    this.#cloudGrants += 1
+    let body: { scopes?: unknown; policy?: unknown }
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw ?? new Uint8Array()))
+    } catch {
+      return json(400, { error: 'send {scopes, policy}' })
+    }
+    const scopes = Array.isArray(body.scopes) ? body.scopes : []
+    if (body.policy !== SIM_CLOUD_POLICY || scopes.length === 0 || !scopes.every((s) => CLOUD_SCOPES.includes(s))) {
+      return json(400, { error: 'grant request: unknown policy or scope' })
+    }
+    this.#cloud = { on: true, policy: SIM_CLOUD_POLICY }
+    return json(200, this.#cloudStatus())
   }
 
   /**

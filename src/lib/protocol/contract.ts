@@ -102,8 +102,23 @@ export const SCOPE_SETUP_WRITE: Scope = 'ftw.setup.write'
 /** The capability a box offers when its optimizer accepts dispatch. */
 export const CAP_PLAN_DISPATCH = 'plan.dispatch'
 
+/** The box can run the FTW Cloud uplink, and so take an owner's Cloud grant. */
+export const CAP_CLOUD_LINK = 'cloud.link'
+
 /** The box accepts its own session through FTW Cloud. */
 export const CAP_CLOUD_TUN = 'cloud.tun'
+
+/**
+ * The registry's `cloud_scopes`: what an owner's grant names when FTW Cloud
+ * is on. Every way in sends the whole list; no screen offers fewer.
+ */
+export const CLOUD_SCOPES: readonly Scope[] = [
+  'ftw.live.read',
+  'ftw.history.read',
+  'ftw.plan.read',
+  'ftw.health.read',
+  'ftw.events.read',
+]
 
 /** The capability a box offers when a charger is among its resources. */
 export const CAP_DER_EV = 'der.ev'

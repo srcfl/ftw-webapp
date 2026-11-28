@@ -298,6 +298,9 @@ const CAPS = [
   'plan.dispatch',
   'price.spot',
   'api.passthrough',
+  // The FTW Cloud uplink, as every current box has it: the phone of the
+  // owner gives it the grant that pairing accepted.
+  'cloud.link',
 ]
 
 /**

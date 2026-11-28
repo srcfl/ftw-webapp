@@ -38,10 +38,16 @@ Its own Noise session with the box rides inside that session as `tun`. The
 box's first handshake may ride in `now.tun`, as on iPhone. Cloud cannot read
 or forge that inner session. It sees the stable home id, addresses and timing.
 
-The readable copy runs while FTW Cloud is on. Pairing on the box page accepts
-the Cloud terms, which sends the box a grant with every scope in
-`cloud_scopes`; the copy has no switch of its own, and turning FTW Cloud off
-stops both the copy and remote access. Sourceful can read that copy; this
+The readable copy runs while FTW Cloud is on. Pairing accepts the Cloud terms,
+once, as on the iPhone: the line under the pair action says so and links the
+terms. The phone then owes the box a grant, and gives it the first time it
+streams from the box as the home's owner (`src/lib/state/cloud-terms.ts`):
+nothing when `GET /api/cloud` says the box already runs Cloud on these terms,
+else one `POST /api/cloud/grant` with every scope in `cloud_scopes` and the
+policy. A viewer grants nothing; a box without `cloud.link`, or one on other
+terms, keeps the grant owed. Statistics come with the terms; the copy has no
+switch of its own, and turning FTW Cloud off stops both the copy and remote
+access. Sourceful can read that copy; this
 client uses the tunnel for reads,
 history and commands, and does not display the copy's envelopes. See
 [srcfl/ftw ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
