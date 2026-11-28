@@ -40,9 +40,11 @@ fetched behind them. There is no spinner on a white background.
 
 **The box session stays encrypted.** FTW Cloud cannot read or forge the
 session inside `tun`. It sees a stable home id, the box's address and traffic
-timing. Remote access works with the readable copy off. If an owner enables
-that copy, Sourceful can read the data it contains; this web client still
-reads through its own box session. [ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
+timing. Pairing on the box page accepts the FTW Cloud terms, and with them a
+readable copy: while FTW Cloud is on, the box sends that copy to it, and
+Sourceful can read the data it contains. The copy has no switch of its own;
+turning FTW Cloud off stops it. This web client still reads through its own
+box session. [ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
 and the [Cloud protocol](https://github.com/srcfl/ftw/blob/master/docs/protocol-cloud.md)
 describe that boundary. The relay and escrow remain blind.
 

@@ -38,8 +38,11 @@ Its own Noise session with the box rides inside that session as `tun`. The
 box's first handshake may ride in `now.tun`, as on iPhone. Cloud cannot read
 or forge that inner session. It sees the stable home id, addresses and timing.
 
-The readable copy is an owner opt-in, separate from remote access. Sourceful
-can read that copy when enabled; this client uses the tunnel for reads,
+The readable copy runs while FTW Cloud is on. Pairing on the box page accepts
+the Cloud terms, which sends the box a grant with every scope in
+`cloud_scopes`; the copy has no switch of its own, and turning FTW Cloud off
+stops both the copy and remote access. Sourceful can read that copy; this
+client uses the tunnel for reads,
 history and commands, and does not display the copy's envelopes. See
 [srcfl/ftw ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
 and the normative [Cloud protocol](https://github.com/srcfl/ftw/blob/master/docs/protocol-cloud.md).
