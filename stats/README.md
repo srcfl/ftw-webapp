@@ -46,9 +46,8 @@ These are reports, not homes; never add them to the hourly usage cells. Once
 Core names the relay, the fleet report takes it too, as a separate message at
 its own time; `/v1/fleet/public` does not change.
 
-The signed legacy ingest route stays for compatibility. It accepts group
-counters only, never routed frames, room handles, box ids, serials, IP
-addresses, site names or raw household reports.
+The relay's ingest route is gone. What it stored stays, read-only, until
+the retention rules below remove it.
 
 ## Set up
 
@@ -60,15 +59,14 @@ npx wrangler d1 create ftw-project-stats
 npx wrangler d1 migrations apply ftw-project-stats --config stats/wrangler.jsonc --remote
 ```
 
-Set three Worker secrets:
+Set two Worker secrets:
 
 ```sh
 npx wrangler secret put GITHUB_TOKEN --config stats/wrangler.jsonc
 npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN --config stats/wrangler.jsonc
-npx wrangler secret put RELAY_INGEST_SECRET --config stats/wrangler.jsonc
 ```
 
-A fourth, `CLOUD_OPS_KEY`, opens FTW Cloud's internal feed. FTW Cloud holds
+A third, `CLOUD_OPS_KEY`, opens FTW Cloud's internal feed. FTW Cloud holds
 only its SHA-256; srcfl/ftw-cloud `deploy/README.md` ("Watching it") shows
 how to make both. Without the key the collector waits.
 
@@ -96,16 +94,6 @@ Use a policy made for this app and include the GitHub organization `srcfl`.
 Do not add GitHub as a separate login-method Include rule: Access joins Include
 rules with OR, which would let any GitHub user through.
 
-Historical relay export configuration (retired; do not set up again):
-
-```sh
-RELAY_STATS_EXPORT_URL=https://stats.ftw.energy/api/ingest/relay
-RELAY_STATS_EXPORT_SECRET=replace_with_the_same_secret
-```
-
-The retired relay exporter used to retry every five minutes. It is no longer
-a source for current activity.
-
 ## Retention
 
 The hourly cleanup keeps only the data each dashboard window needs:
@@ -118,9 +106,8 @@ The hourly cleanup keeps only the data each dashboard window needs:
 - 30 UTC days of GitHub traffic, referrers and popular paths;
 - the last 7 complete UTC days of site traffic.
 
-Relay ingest also applies the 90-day relay and fleet limits, so those two
-tables stay bounded even if a scheduled collection fails. Rows outside these
-windows are deleted, not only hidden from dashboard queries.
+Rows outside these windows are deleted, not only hidden from dashboard
+queries.
 
 ## Metric meanings
 
@@ -160,8 +147,7 @@ and boxes report, the page shows an awaiting-source state. The public view
 requires at least 20 homes per cell and no home above 30 percent of a sum.
 
 Relay is retired. Earlier relay reports remain as an archive; they are
-check-ins, never unique users or installations. The legacy signed ingest
-route remains for compatibility and is not the Cloud usage source. GitHub
+check-ins, never unique users or installations. GitHub
 charts keep saved subtotals with repo coverage; star lines break when the
 set changes, so adding repositories cannot look like organic growth.
 

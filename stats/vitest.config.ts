@@ -16,7 +16,6 @@ export default defineConfig({
           GITHUB_TOKEN: 'github-test-token',
           CLOUDFLARE_ZONE_ID: '0123456789abcdef0123456789abcdef',
           CLOUDFLARE_ANALYTICS_TOKEN: 'cloudflare-analytics-test-token',
-          RELAY_INGEST_SECRET: '0123456789abcdef0123456789abcdef',
           ACCESS_TEAM_DOMAIN: 'https://test.cloudflareaccess.com',
           ACCESS_AUD: 'test-audience',
           // The floor's own logic stays under test; production's is 1.

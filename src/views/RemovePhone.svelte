@@ -8,10 +8,6 @@
   not be one — a phone is most often given away exactly where its box is not.
   So the page says which half it does and where the other half is carried
   out, rather than implying it has done both.
-
-  The sealed copy, when Sourceful holds one, stays where it is. It is locked
-  to this household's passkey, so keeping it is the way back, not a leak;
-  removing it is its own deliberate act, on If you lose this phone.
 -->
 <script lang="ts">
   import Group from '$lib/ui/Group.svelte'
@@ -26,11 +22,9 @@
     /** The name the box gives this phone, worked out from its own key. */
     deviceId: string | null
     pairedAtMs: number | null
-    /** Sourceful holds a sealed copy, so the passkey brings the home back. */
-    copyKept: boolean
   }
 
-  let { leave, stuck = false, deviceId, pairedAtMs, copyKept }: Props = $props()
+  let { leave, stuck = false, deviceId, pairedAtMs }: Props = $props()
 
   type Stage = 'idle' | 'confirming' | 'leaving' | 'stuck'
   // Read once, on purpose: the shell's word is about how this page opens.
@@ -107,9 +101,7 @@
         <span class="ask">
           <strong>Remove this phone?</strong>
           <span class="dim">
-            {copyKept
-              ? 'FTW forgets your home on this phone. The sealed copy stays, so your passkey brings it back.'
-              : 'FTW forgets your home on this phone. To come back, scan a new pairing QR from your box.'}
+            FTW forgets your home on this phone. To come back, scan a new pairing QR from your box.
           </span>
         </span>
       </Row>

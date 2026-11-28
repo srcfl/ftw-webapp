@@ -4,14 +4,8 @@ import { render, screen } from '@testing-library/svelte'
 import Box from './Box.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import { db, type StoredSite } from '$lib/store/db'
-import {
-  deviceKey,
-  enrollWrappingKey,
-  localWrappingKey,
-  openVaultStore,
-} from '$lib/identity/vault'
+import { deviceKey, localWrappingKey, openVaultStore } from '$lib/identity/vault'
 import { leaveHome } from '$lib/state/leave'
-import { installMockAuthenticator, type MockAuthenticator } from '../../tests/support/passkey'
 
 /* Removing this phone is destructive on this device and needs the physical
  * QR code to undo. So it asks first — and asking is not decoration: a single
@@ -45,7 +39,6 @@ async function pairedRow(): Promise<StoredSite> {
     siteId: SITE_ID,
     label: 'Home',
     boxStaticKey: BOX_KEY,
-    rendezvousSecret: new Uint8Array(32).fill(9),
     addedAtMs: Date.UTC(2026, 7, 5),
     lastSeenAtMs: Date.now(),
   }
@@ -112,7 +105,7 @@ describe('leaving, from the phone', () => {
     // The home's name, off this phone's own disk, heads the first group.
     await screen.findByRole('heading', { name: 'Home' })
     const rows = [...document.querySelectorAll('.ftw-row')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())
-    const order = ['FTW on your box', 'Phones', 'Notifications', 'If you lose this phone', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
+    const order = ['FTW on your box', 'Phones', 'Notifications', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
     const found = order.map((label) => rows.findIndex((r) => r.startsWith(label)))
     expect(found.every((i) => i >= 0), rows.join(' | ')).toBe(true)
     expect([...found].sort((a, b) => a - b)).toEqual(found)
@@ -192,7 +185,6 @@ describe('leaving, from the phone', () => {
       siteId: 'someone-elses-box',
       label: 'Other',
       boxStaticKey: new Uint8Array(32).fill(3),
-      rendezvousSecret: new Uint8Array(32).fill(4),
       addedAtMs: Date.UTC(2024, 0, 9),
       lastSeenAtMs: Date.now(),
     })
@@ -279,16 +271,13 @@ describe('leaving, from the phone', () => {
   })
 })
 
-/* The spare key, and what it costs.
+/* A home paired while the relay and the sealed copy still ran.
  *
- * Pairing saves the copy by default when PRF and the network are available.
- * This block starts from the valid fallback state where no copy was saved. It
- * pins Sourceful's claim and that the Box screen retries only after a tap.
+ * Its row keeps the fields they wrote; nothing reads them. Settings has no
+ * copy to keep or remove, as on the iPhone, and leaving reaches for nothing.
  */
-describe('the sealed copy Sourceful can hold', () => {
-  let mock: MockAuthenticator | null = null
+describe('a home paired before the sealed copy went', () => {
   let calls: string[]
-  let sent: unknown[]
 
   beforeEach(async () => {
     vi.stubGlobal('localStorage', stubStorage())
@@ -296,142 +285,46 @@ describe('the sealed copy Sourceful can hold', () => {
     for (const store of ['sites', 'snapshot', 'tiles', 'meta', 'keys'] as const) {
       await database.clear(store)
     }
-    await pairedRow()
+    const row = await pairedRow()
+    await database.put('sites', {
+      ...row,
+      rendezvousSecret: new Uint8Array(32).fill(9),
+      escrow: true,
+    } as StoredSite)
+    const vault = openVaultStore()
+    await deviceKey(vault, await localWrappingKey(vault))
     calls = []
-    sent = []
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (_url: unknown, init: RequestInit) => {
+      vi.fn(async () => {
         calls.push('fetch')
-        sent.push(JSON.parse(String(init.body)))
-        // Nothing held. Enough for both "write the first copy" and "there is
-        // nothing to empty"; what the service does with it is proved in
-        // escrow/src/escrow.test.ts.
-        return new Response(JSON.stringify({}), { status: 404 })
+        throw new TypeError('offline')
       })
     )
   })
 
   afterEach(() => {
-    mock?.uninstall()
-    mock = null
     document.body.replaceChildren()
     history.replaceState(null, '', '/')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  async function enrolledWithPasskey(): Promise<void> {
-    mock = installMockAuthenticator()
-    const vault = openVaultStore()
-    await deviceKey(vault, await enrollWrappingKey(vault))
-  }
-
-  it('says what Sourceful would hold, in the words it is held to', async () => {
-    await enrolledWithPasskey()
+  it('names the home and offers no copy', async () => {
     mounted()
-    await openPage(/if you lose this phone/i)
-
-    const said = (document.body.textContent ?? '').replace(/\s+/g, ' ')
-    await vi.waitFor(() =>
-      expect(screen.getByRole('button', { name: /keep a sealed copy/i })).toBeTruthy()
-    )
-    // The product's sentence, word for word.
-    expect((document.body.textContent ?? '').replace(/\s+/g, ' ')).toContain(
-      'can hold that copy without opening it, with an opaque id and nothing beside it'
-    )
-    // And what it costs, on the same screen and before the button — the trade
-    // is the passkey becoming enough on its own, and a screen that names only
-    // the benefit is the defect this project makes most often.
-    expect((document.body.textContent ?? '').replace(/\s+/g, ' ')).toMatch(
-      /your passkey is then enough to open this home/i
-    )
-    expect(said).not.toMatch(/we cannot ever/i)
+    await screen.findByRole('heading', { name: 'Home' })
+    expect(said()).not.toMatch(/if you lose this phone|sealed copy/i)
   })
 
-  it('does not retry a missing copy until someone taps', async () => {
-    await enrolledWithPasskey()
-    const before = mock!.getCalls
-    mounted()
-    await openPage(/if you lose this phone/i)
-    await vi.waitFor(() =>
-      expect(screen.getByRole('button', { name: /keep a sealed copy/i })).toBeTruthy()
-    )
-    await new Promise((r) => setTimeout(r, 20))
-
-    expect(calls, 'the screen retried a missing copy without a tap').toEqual([])
-    expect(mock!.getCalls, 'the screen opened a passkey sheet on its own').toBe(before)
-    const database = await db()
-    expect((await database.get('sites', SITE_ID))?.escrow).toBeUndefined()
-  })
-
-  it('removes the phone with no prompt and no request when no copy was saved', async () => {
-    // Pairing can leave this state when PRF or the network is unavailable.
-    await enrolledWithPasskey()
-    const { left } = mounted()
-    const before = mock!.getCalls
-
-    await askToRemove()
-    confirmRemove()
-    await vi.waitFor(() => expect(left).toHaveBeenCalled())
-
-    expect(mock!.getCalls, 'removing asked for a passkey it did not need').toBe(before)
-    expect(calls, 'removing reached for a copy that was never made').toEqual([])
-  })
-
-  it('leaves the sealed copy where it is, and never reaches for it', async () => {
-    // The change Fredrik asked for. A sign-out is this phone forgetting its
-    // key, not deleting the way back: the copy is locked to the passkey, so
-    // keeping it lets its owner return and hands nothing to anyone else.
-    // Removing it is the switch above, its own deliberate act.
-    await enrolledWithPasskey()
-    const database = await db()
-    const row = (await database.get('sites', SITE_ID)) as StoredSite
-    await database.put('sites', { ...row, escrow: true })
-
-    history.replaceState(null, '', '/#/settings')
-    const site = new SiteStore('test')
-    void site.start(SITE_ID)
-    const left = vi.fn(async () => {
-      calls.push('leave')
-      await leaveHome({ home: site })
-    })
-    render(Box, { props: { site, leave: left } })
-
-    await askToRemove()
-    // The confirmation tells the truth: the copy stays and the passkey brings
-    // it back.
-    expect(said()).toMatch(/sealed copy stays/i)
-    expect(said()).not.toMatch(/emptied first/i)
-
-    confirmRemove()
-    await vi.waitFor(() => expect(left).toHaveBeenCalled())
-
-    // The escrow was never touched — no request left the phone.
-    expect(calls, 'removing reached for the sealed copy it must not touch').toEqual(['leave'])
-  })
-
-  it('removes the phone even when the escrow could not be reached, because it never tries', async () => {
-    // The old flow blocked a sign-out on emptying the copy, so an offline
-    // phone could not leave. Now the copy is not in the path at all: the
-    // sign-out completes whatever the network is doing.
-    await enrolledWithPasskey()
-    const database = await db()
-    const row = (await database.get('sites', SITE_ID)) as StoredSite
-    await database.put('sites', { ...row, escrow: true })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new TypeError('offline')
-      })
-    )
+  it('leaves with the iPhone’s words and no request', async () => {
     const { left } = mounted()
 
     await askToRemove()
-    confirmRemove()
+    expect(said()).toContain('FTW forgets your home on this phone. To come back, scan a new pairing QR from your box.')
+    expect(said()).not.toMatch(/sealed copy|passkey brings/i)
 
+    confirmRemove()
     await vi.waitFor(() => expect(left).toHaveBeenCalled())
-    // No fetch was ever attempted — the escrow is not in the removal path.
-    expect(calls, 'an offline removal still reached for the copy').toEqual([])
+    expect(calls, 'leaving reached for the network').toEqual([])
   })
 })

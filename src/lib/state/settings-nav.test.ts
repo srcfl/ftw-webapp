@@ -29,7 +29,7 @@ describe('settingsPage', () => {
 
   it('writes the address it reads', () => {
     expect(settingsHash(null)).toBe('#/settings')
-    for (const page of ['cars', 'version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const) {
+    for (const page of ['cars', 'version', 'notifications', 'access', 'remove', 'about'] as const) {
       expect(settingsPage(settingsHash(page))).toBe(page)
     }
   })

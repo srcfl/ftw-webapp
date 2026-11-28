@@ -6,7 +6,7 @@
  * implementation, without a line changing above this interface.
  *
  * Three implementations are planned:
- *   relay   — default, and the only remote path
+ *   tunnel  — FTW Cloud, the only remote path
  *   cache   — reads the local projection when nothing reaches the box
  *   webrtc  — opportunistic LAN shortcut, deferred behind a measurement
  *

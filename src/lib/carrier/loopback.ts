@@ -1,7 +1,7 @@
 /* Loopback carrier — connects the app to a SimBox in the same process.
  *
  * Used for development, tests and demos. It implements the same interface as
- * the relay carrier, so nothing above it can tell the difference, which is
+ * the Cloud tunnel carrier, so nothing above it can tell the difference, which is
  * the point: if the app works here it works over the wire, because it is the
  * same wire.
  *
@@ -15,7 +15,7 @@ import type { CarrierState } from '$lib/protocol/types'
 import type { SimBox } from '$lib/sim/box'
 
 export interface LoopbackOptions {
-  /** One-way delay. The relay in production sits around 100–300 ms. */
+  /** One-way delay. FTW Cloud in production sits around 100–300 ms. */
   latencyMs?: number
   /** What the app should believe it is connected over. */
   kind?: CarrierState
@@ -40,7 +40,7 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
     this.#listen()
     this.#open()
     // The box restarting drops the wire, and the carrier dials again once
-    // the box is back, the way the relay carrier redials.
+    // the box is back, the way the Cloud carrier redials.
     this.#unrestart = box.onRestart((offMs) => {
       this.drop('box restarting')
       setTimeout(() => this.restore(), offMs)
@@ -75,7 +75,7 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
    * This is how a connection goes away in the field, and it is a different
    * event from `close()`. Something drops the socket; the carrier reports
    * `closed` with `retryable` set, keeps its handlers, and comes back on its
-   * own — `RelayCarrier.#onClose` in one line. `close()` is the app shutting
+   * own, as the Cloud carrier does when its socket closes. `close()` is the app shutting
    * the whole thing down on purpose, and nothing comes back from it.
    *
    * Frames in flight are lost, as they are over a real socket, and `send`

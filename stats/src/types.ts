@@ -7,7 +7,6 @@ export interface AppEnv {
   GITHUB_TOKEN?: string
   CLOUDFLARE_ZONE_ID?: string
   CLOUDFLARE_ANALYTICS_TOKEN?: string
-  RELAY_INGEST_SECRET?: string
   ACCESS_TEAM_DOMAIN?: string
   ACCESS_AUD?: string
   CLOUD_OPS_KEY?: string
@@ -44,23 +43,6 @@ export interface FleetDimensions {
 export interface FleetDay extends FleetDimensions {
   date: string
   reports: number
-}
-
-export interface RelayIngestBody {
-  schema: 'ftw.relay-stats/1'
-  observed_at: string
-  relay: {
-    uptime_seconds: number
-    rooms: number
-    sockets: number
-    frames_routed: number
-    bytes_routed: number
-  }
-  fleet: {
-    schema: 'ftw.fleet-stats/1'
-    meaning: 'reports, not unique boxes'
-    days: FleetDay[]
-  }
 }
 
 export interface AccessIdentity {

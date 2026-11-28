@@ -5,7 +5,6 @@ import { collectFleet } from './fleet.ts'
 import { collectOps } from './ops.ts'
 import { collectUsage } from './usage.ts'
 import { collectGitHub } from './github.ts'
-import { ingestRelay } from './relay.ts'
 import { pruneStoredData } from './retention.ts'
 import { collectSiteTraffic, siteCollectorFailureCode } from './site.ts'
 import { dashboardData } from './store.ts'
@@ -19,10 +18,6 @@ export default {
         return new Response('ok\n', {
           headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
         })
-      }
-
-      if (request.method === 'POST' && url.pathname === '/api/ingest/relay') {
-        return withSecurityHeaders(await ingestRelay(request, env))
       }
 
       if (request.method === 'GET' && url.pathname === '/api/public') {

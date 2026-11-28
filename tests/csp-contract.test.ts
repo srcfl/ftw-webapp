@@ -2,15 +2,14 @@
  *
  * connect-src is the app's whole list of who it may call, and it is the
  * exfiltration guard: a compromised build meets the browser's refusal.
- * But a list nothing checks rots the other way too — the escrow shipped,
- * worked from every curl, and died in every browser, because the policy
- * predated it. This test holds the list to the origins the code names,
- * so the next origin added in code fails here instead of in a hand.
+ * But a list nothing checks rots the other way too — an origin added in code
+ * works from every curl and dies in every browser if the policy predates it.
+ * This test holds the list to the origins the code names, so the next origin
+ * added in code fails here instead of in a hand.
  */
 
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { ESCROW_ORIGIN } from '../src/lib/identity/escrow'
 import { CLOUD_URL } from '../src/lib/protocol/cloud'
 
 function connectSrc(): string {
@@ -25,9 +24,14 @@ function connectSrc(): string {
 describe('the connect-src list', () => {
   it('carries every origin the code calls', () => {
     const list = connectSrc()
-    expect(list, 'the escrow is unreachable from a browser').toContain(ESCROW_ORIGIN)
-    expect(list).not.toContain('relay.ftw.energy')
     expect(list, 'FTW Cloud is unreachable from a browser').toContain(new URL(CLOUD_URL).origin)
+  })
+
+  it('names FTW Cloud and nothing else', () => {
+    // The retired relay and the sealed-copy escrow are gone; a build that
+    // still reached them would be calling hosts nobody runs.
+    const origins = connectSrc().trim().split(/\s+/)
+    expect(origins).toEqual(["'self'", new URL(CLOUD_URL).origin])
   })
 
   it('never grows a wildcard', () => {

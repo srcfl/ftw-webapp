@@ -9,8 +9,6 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { HandshakeState, NoiseError } from '$lib/crypto/noise'
-import { RelayCarrier, CLOSE_EPOCH, CLOSE_ROTATED } from '$lib/carrier/relay'
-import { rendezvousHandle, currentEpoch } from '$lib/carrier/rendezvous'
 import { db, resetDbForTests } from '$lib/store/db'
 import { cacheKey, sealJson, unsealJson } from '$lib/store/seal'
 import { saveSnapshot, loadSnapshot } from '$lib/store/snapshot'
@@ -57,115 +55,6 @@ describe('a handshake cannot be split twice', () => {
     } catch (e) {
       expect((e as NoiseError).message).toMatch(/already split/)
     }
-  })
-})
-
-// ---------------------------------------------------------------------------
-
-describe('the relay cannot choose our rendezvous handle', () => {
-  // The handle is derived from the epoch, so a relay free to name any epoch
-  // can make the client compute and publish handle(secret, N) for every N it
-  // likes — a table of that household's future handles that survives any
-  // later fix, because the secret cannot be rotated remotely.
-  const SECRET = new Uint8Array(32).fill(7)
-
-  /** Sockets in construction order, so a test can drive the newest one. */
-  let sockets: FakeSocket[] = []
-  let dialled: string[] = []
-
-  class FakeSocket {
-    onopen: (() => void) | null = null
-    onclose: ((e: { code: number; reason: string }) => void) | null = null
-    onmessage: ((e: MessageEvent) => void) | null = null
-    onerror: (() => void) | null = null
-    binaryType = 'arraybuffer'
-    readyState = 1
-
-    constructor(url: string) {
-      dialled.push(url)
-      sockets.push(this)
-    }
-    send(): void {}
-    close(): void {}
-  }
-
-  beforeEach(() => {
-    sockets = []
-    dialled = []
-  })
-
-  const build = () =>
-    new RelayCarrier({
-      url: 'ws://relay.example',
-      secret: SECRET,
-      WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
-      random: () => 0,
-    })
-
-  /**
-   * Close the newest socket and wait for the redial.
-   *
-   * The redial is scheduled on a timer, so reading the dialled list
-   * synchronously returns the URL from *before* the close — which made three
-   * of these tests pass while asserting nothing.
-   */
-  const closeAndRedial = async (code: number, reason: string) => {
-    const before = dialled.length
-    sockets.at(-1)!.onclose?.({ code, reason })
-    for (let i = 0; i < 50 && dialled.length === before; i++) {
-      await new Promise((r) => setTimeout(r, 5))
-    }
-    expect(dialled.length, 'carrier should have redialled').toBeGreaterThan(before)
-  }
-
-  const epochOf = (url: string) => Number(url.split('/r/')[1]!.split('/')[0])
-
-  it('ignores an epoch far from our own clock', async () => {
-    const c = build()
-    const ours = currentEpoch(Date.now())
-
-    await closeAndRedial(CLOSE_EPOCH, '9000000')
-
-    const next = dialled.at(-1)!
-    expect(Math.abs(epochOf(next) - ours)).toBeLessThanOrEqual(1)
-    expect(next).not.toContain(rendezvousHandle(SECRET, 9000000))
-    c.close()
-  })
-
-  it('treats an empty reason as no correction rather than epoch zero', async () => {
-    // Number('') is 0, which would pin the client to a single handle forever
-    // — exactly the permanent identifier rotation exists to prevent.
-    const c = build()
-    const ours = currentEpoch(Date.now())
-
-    await closeAndRedial(CLOSE_EPOCH, '')
-
-    expect(epochOf(dialled.at(-1)!)).not.toBe(0)
-    expect(Math.abs(epochOf(dialled.at(-1)!) - ours)).toBeLessThanOrEqual(1)
-    c.close()
-  })
-
-  it('still accepts a correction small enough to be real clock drift', async () => {
-    // The mechanism must keep working for the case it exists for: a phone
-    // whose clock drifted, or that woke across an hour boundary.
-    const c = build()
-    const ours = currentEpoch(Date.now())
-
-    await closeAndRedial(CLOSE_ROTATED, String(ours + 1))
-
-    expect(epochOf(dialled.at(-1)!)).toBe(ours + 1)
-    c.close()
-  })
-
-  it('rejects reasons that are not plainly an integer', async () => {
-    const c = build()
-    const ours = currentEpoch(Date.now())
-
-    for (const reason of ['NaN', '1e9', 'Infinity', '0x10', 'abc']) {
-      await closeAndRedial(CLOSE_EPOCH, reason)
-      expect(Math.abs(epochOf(dialled.at(-1)!) - ours)).toBeLessThanOrEqual(1)
-    }
-    c.close()
   })
 })
 

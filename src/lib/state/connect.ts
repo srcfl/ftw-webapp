@@ -40,7 +40,7 @@ export interface ConnectOptions {
  * `help` says what happened and stops there. It used to end "Scan its code
  * again", which was one of three ways in and not always the one that works:
  * a phone with no key cannot spend a typed code, and a phone whose box has
- * simply forgotten it is not helped by a sealed copy of the key it refused.
+ * simply forgotten it needs a new QR.
  * Naming the ways is the screen's job, because the screen is where they are.
  */
 export class ConnectError extends Error {
@@ -108,7 +108,7 @@ export async function connectToSite(siteId: string, opts: ConnectOptions = {}): 
     // The non-extractable handle, not raw bytes. Its scalar is never readable
     // by script where the browser has X25519.
     staticKey: device,
-    // Pinned optically at enrollment. This is what stops the relay presenting
+    // Pinned optically at enrollment. This is what stops FTW Cloud presenting
     // itself as a box.
     remoteStatic: site.boxStaticKey,
     // Binds the session to this box, so a captured handshake cannot be

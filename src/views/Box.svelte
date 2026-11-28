@@ -9,11 +9,9 @@
   tab named Home was never opened), and the web app follows it (Fredrik,
   22 Nov 2026).
 
-  Two things are the web app's own. Restart the box sits under the version:
+  One thing is the web app's own. Restart the box sits under the version:
   the iPhone has no restart, and the web app keeps it for a device stuck
-  while its owner is away. And If you lose this phone, the sealed copy
-  Sourceful can hold, sits beside Remove this phone, because it is the same
-  question asked the other way.
+  while its owner is away.
 
   The home's name, this phone's name on the box and the pairing date come
   off this phone's own disk, so the screen can say which box this is when the
@@ -37,7 +35,6 @@
   import CarsSettings from '$views/CarsSettings.svelte'
   import BoxVersionPage from '$views/BoxVersion.svelte'
   import Notifications from '$views/Notifications.svelte'
-  import Recovery from '$views/Recovery.svelte'
   import RemovePhone from '$views/RemovePhone.svelte'
   import Restart from '$views/Restart.svelte'
 
@@ -76,7 +73,6 @@
     version: 'Version',
     notifications: 'Notifications',
     access: 'Access',
-    recovery: 'If you lose this phone',
     remove: 'Remove this phone',
     about: 'About FTW',
   }
@@ -100,7 +96,6 @@
   let fingerprint = $state<string | null>(null)
   let pairedAtMs = $state<number | null>(null)
   let deviceId = $state<string | null>(null)
-  let copyKept = $state(false)
 
   $effect(() => {
     const id = site.siteId
@@ -114,7 +109,6 @@
       if (!row) return
       label = row.label
       pairedAtMs = row.addedAtMs
-      copyKept = row.escrow === true
       fingerprint = await boxFingerprint(row.boxStaticKey)
     })()
   })
@@ -167,7 +161,6 @@
     </Group>
 
     <Group title="This phone">
-      <Row icon="key" label="If you lose this phone" href={settingsHash('recovery')} />
       <Row label="Remove this phone" tone="alarm" href={settingsHash('remove')} />
     </Group>
 
@@ -204,10 +197,8 @@
       <Notifications {site} />
     {:else if nav.page === 'access'}
       <Access {site} />
-    {:else if nav.page === 'recovery'}
-      <Recovery siteId={site.siteId} bind:copyKept />
     {:else if nav.page === 'remove'}
-      <RemovePhone {leave} {stuck} {deviceId} {pairedAtMs} {copyKept} />
+      <RemovePhone {leave} {stuck} {deviceId} {pairedAtMs} />
     {:else if nav.page === 'about'}
       <About />
     {/if}

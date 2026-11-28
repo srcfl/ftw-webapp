@@ -39,9 +39,9 @@ export const BOX_KEY_BYTES = 32;
 export const PAIRING_CODE_BYTES = 16;
 
 /**
- * 256 bits of HKDF input keying material. Not a key anything encrypts under —
- * it only ever feeds `rendezvousHandle`, and 32 bytes is what a SHA-256 PRF
- * wants so that two epochs' handles are unrelated strings.
+ * The QR's fifth segment, from the retired relay. Every box still writes 32
+ * bytes there, as the iPhone and Android parsers expect, so its length is
+ * checked like the rest of the code and the value is used for nothing.
  */
 export const RENDEZVOUS_SECRET_BYTES = 32;
 
@@ -56,14 +56,8 @@ export interface Enrollment {
   /** Where the box believes it can be reached on the LAN. Empty when it has no idea. */
   lanHint: string;
   /**
-   * The long-lived secret both ends derive the rendezvous handle from.
-   *
-   * Long-lived, and therefore not the pairing code: a single-use code cannot
-   * anchor a handle that has to keep rotating for years, and anyone who ever
-   * photographed the QR would hold it. It is a separate field so it can be
-   * rotated from inside an established session without a new pairing.
-   *
-   * Never sent anywhere. It reaches the app optically and stays here.
+   * The retired relay's secret. Read so a damaged code is caught, and so the
+   * box simulator can write a QR of the same shape; pairing does not keep it.
    */
   rendezvousSecret: Uint8Array;
   /** The home id at FTW Cloud, from a v3 code. Absent from a v2 one. */
@@ -215,9 +209,7 @@ export function parseEnrollmentFragment(fragment: string): Enrollment {
       SCAN_AGAIN,
     );
   }
-  // Checked here, where the sentence can still say "scan again". Downstream
-  // this is HKDF input keying material, and a short secret there is a handle
-  // an attacker can enumerate rather than an error anyone would notice.
+  // A short segment means the code did not read cleanly.
   if (rendezvousSecret.length !== RENDEZVOUS_SECRET_BYTES) {
     throw new EnrollmentError(
       `rendezvous secret is ${rendezvousSecret.length} bytes, expected ${RENDEZVOUS_SECRET_BYTES}`,

@@ -113,11 +113,11 @@ jobs:
       # The privacy claims are tests, not prose, and a build that ships
       # without them passing is a build that ships a promise it has not
       # checked. Named explicitly so they can never be quietly skipped.
-      - name: The relay learns nothing
-        run: npx vitest run tests/relay-blindness.test.ts tests/end-to-end-encrypted.test.ts
+      - name: The transport in the middle learns nothing
+        run: npx vitest run tests/end-to-end-encrypted.test.ts
 
       - name: Frame size does not track what happened in the house
-        run: npx vitest run tests/relay-constant-shape.test.ts src/lib/protocol/frame.test.ts
+        run: npx vitest run src/lib/protocol/frame.test.ts
 
       # The public demo ships on purpose, but it must stay behind import() so
       # no real home downloads it on launch. This test walks the production

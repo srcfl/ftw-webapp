@@ -6,7 +6,7 @@
  * the first segment to pick the tab; this reads the rest.
  */
 
-export const SETTINGS_PAGES = ['cars', 'version', 'notifications', 'access', 'recovery', 'remove', 'about'] as const
+export const SETTINGS_PAGES = ['cars', 'version', 'notifications', 'access', 'remove', 'about'] as const
 
 /** A page of Settings, or null for the list itself. */
 export type SettingsPage = (typeof SETTINGS_PAGES)[number] | null

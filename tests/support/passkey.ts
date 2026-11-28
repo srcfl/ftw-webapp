@@ -5,8 +5,7 @@
  * the key hierarchy depends on: two credentials produce two different PRF
  * outputs for the same salt, which is why the device key is wrapped once per
  * credential instead of derived once; and a credential's secrets outlive the
- * install that made them, which is what a synced passkey does and what makes
- * recovery on a fresh install possible at all.
+ * install that made them, which is what a synced passkey does.
  *
  * Not a test file — vitest collects `tests/ **\/*.test.ts` only.
  */
@@ -24,8 +23,8 @@ export type PrfBehaviour =
 /**
  * What a credential keeps when the install that created it is gone.
  *
- * The whole point of the escrow is that this survives and the device's storage
- * does not: a passkey syncs through the platform's keychain, so a fresh
+ * This survives and the device's storage does not: a passkey syncs through
+ * the platform's keychain, so a fresh
  * install signed into the same account meets the same credentials and derives
  * the same PRF output. Pass one keychain to two installs and that is exactly
  * what the test does.

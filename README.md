@@ -48,17 +48,14 @@ After pairing, this client gives the box its grant once, as the iPhone app
 does, unless the box already runs FTW Cloud on these terms. It still reads
 through its own box session. [ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
 and the [Cloud protocol](https://github.com/srcfl/ftw/blob/master/docs/protocol-cloud.md)
-describe that boundary. The relay and escrow remain blind.
+describe that boundary.
 
 Pairing needs a current box and QR v3. Existing web installations must pair
-again. The passkey origin stays `app.ftw.energy`. There is no relay fallback.
+again. The passkey origin stays `app.ftw.energy`. The app connects and pairs
+exactly as the iPhone app does, through FTW Cloud and nothing else.
 
-If a household asks, the escrow will also hold one sealed copy of its home, so a
-new phone gets back in with a passkey instead of a trip to the box. Sourceful
-holds a sealed copy it cannot open, with an opaque id and nothing beside it —
-[`escrow/README.md`](escrow/README.md) is the claim, the file of fixed slots it
-is stored in, and the tests. It is off until someone turns it on, and losing the
-whole database costs a QR scan.
+The device key never leaves the phone. A phone that loses it pairs again with
+a new QR from the box's Settings → FTW app, as on the iPhone.
 
 ## Status
 
@@ -93,15 +90,14 @@ Runs type checks, tests and a production build. Green before every handoff.
 | Path | What lives there |
 |---|---|
 | `src/lib/protocol` | Wire format, capability negotiation, snapshot and deltas |
-| `src/lib/carrier` | The Cloud tunnel and local cache; relay code remains for server tests |
+| `src/lib/carrier` | The Cloud tunnel and the local cache |
 | `src/lib/crypto` | Noise IK, the passkey key hierarchy |
 | `src/lib/identity` | Enrollment, principals, grants |
 | `src/lib/store` | IndexedDB — the local projection |
 | `src/lib/ui` | Components |
 | `src/views` | Screens |
 | `contract/` | The shared registry: scopes, capabilities, error codes, field ids |
-| `relay/` | The old blind relay, pending service retirement |
-| `escrow/` | The sealed escrow — one slot per household, and it cannot open any of them |
+| `stats/` | The Worker behind `stats.ftw.energy` |
 
 `contract/` contains Apache-2.0 snapshots of the public contracts in Core.
 Edit Core first, then copy its files here and into the native client in paired

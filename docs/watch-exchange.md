@@ -1,6 +1,9 @@
 # Watch exchange: an Apple Watch that works without the phone
 
-- Status: accepted 2026-10-14. Nothing here has shipped.
+- Status: accepted 2026-10-14. Nothing here has shipped. The relay door below
+  is gone with the relay; the exchange now runs through FTW Cloud, as
+  [ADR 0009](https://github.com/srcfl/ftw/blob/master/docs/adr/0009-watch-exchange.md#through-ftw-cloud)
+  says. The relay parts are kept as the record of the design.
 - Pair: [srcfl/ftw ADR 0009](https://github.com/srcfl/ftw/blob/master/docs/adr/0009-watch-exchange.md)
   holds Core's and FTW Cloud's side, the decisions and the order of work.
   Neither works without the other.
@@ -243,7 +246,7 @@ the watch's reads there follow its rules, and it still never controls.
 
 ## Limits and abuse
 
-The relay's limits keep no list, as `relay/src/limits.ts` already does.
+The relay's limits kept no list.
 
 - Per address: its own `AttemptCounter`, 30 requests a minute.
 - Per room: at most 2 open exchanges and 30 a minute, on a counter that lives

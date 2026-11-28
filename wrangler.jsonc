@@ -28,7 +28,7 @@
   "observability": {
     // Aggregate request logs only. There is no Worker code to log anything
     // else, and the app's own traffic never touches this origin — it goes to
-    // the relay over a WebSocket.
+    // FTW Cloud over a WebSocket.
     "enabled": true
   }
 }

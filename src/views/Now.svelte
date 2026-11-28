@@ -49,8 +49,8 @@
     /**
      * Open the pairing screen from a phone that already has a home.
      *
-     * The one screen that can put back a missing key, spend a code the box
-     * read out, or open the sealed copy — and until this existed it was
+     * The one screen that can put back a missing key or spend a code the box
+     * read out — and until this existed it was
      * mounted only for a phone pointed at no home at all. Every state below
      * that offers it is a state where waiting heals nothing, which is what
      * makes an offer the honest thing and a promise to keep trying a lie.

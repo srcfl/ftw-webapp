@@ -359,7 +359,7 @@ describe('degradation instead of failure', () => {
  * The wire is cut here, not the session, and it is cut the way a wire is
  * actually cut in the field: `drop()` reports a retryable close and keeps the
  * carrier's handlers, so the same carrier can come back — which is what
- * RelayCarrier does inside itself, and what nothing above it ever learns
+ * the Cloud carrier does inside itself, and what nothing above it ever learns
  * about. An earlier round drove session.close() instead, a path the app takes
  * only when it is shutting the whole thing down, and passed for months while
  * every real drop left its requests hanging. `close()` on the carrier is no
