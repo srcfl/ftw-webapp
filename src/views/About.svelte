@@ -15,6 +15,9 @@
 <script lang="ts">
   import Group from '$lib/ui/Group.svelte'
   import Row from '$lib/ui/Row.svelte'
+  // FTW's icon below 64 px, copied from the brand kit. Small enough that the
+  // build inlines it into the script, so it shows offline too.
+  import icon from '$lib/ui/ftw-icon-small.svg'
 
   const builtOn = new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
@@ -44,9 +47,7 @@
 
 <div class="about">
   <div class="mark-row">
-    <span class="mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M13.2 2.2 4.6 13.1c-.4.5 0 1.2.6 1.2h5.3l-1.3 7.2c-.1.7.8 1.1 1.2.5l8.6-10.9c.4-.5 0-1.2-.6-1.2h-5.3l1.3-7.2c.1-.7-.8-1.1-1.2-.5Z" /></svg>
-    </span>
+    <img class="mark" src={icon} alt="" width="52" height="52" />
     <div class="who">
       <p class="name">FTW</p>
       <p>© 2026 Sourceful Labs AB and contributors.</p>
@@ -109,20 +110,10 @@
   }
 
   .mark {
-    display: grid;
-    place-items: center;
+    display: block;
     flex: none;
     width: 52px;
     height: 52px;
-    border-radius: 12px;
-    background: var(--surface-raised);
-    color: var(--fg);
-  }
-
-  .mark svg {
-    width: 26px;
-    height: 26px;
-    fill: currentColor;
   }
 
   .who {
