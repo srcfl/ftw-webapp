@@ -207,7 +207,7 @@
   // A box out of reach may have planned again since: what is on screen is
   // the last plan known, dated and grey.
   const away = $derived(
-    !(site.carrier === 'relay' || site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
+    !(site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
   )
   const whole = $derived(reach(entry, minute))
   const moment = $derived.by(() => {

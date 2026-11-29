@@ -87,7 +87,7 @@ describe('a history window the wire cut short', () => {
   it('goes back for a window the box never answered, with the wire still up', async () => {
     // The quiet half of the same failure. A drop moves the session phase and
     // everything is asked for again on the way back; a bulk answer lost on
-    // the relay moves nothing at all, so nothing was ever coming to ask
+    // the way moves nothing at all, so nothing was ever coming to ask
     // again. Same empty chart, same sentence, and no reconnect to end it.
     vi.useFakeTimers()
     vi.setSystemTime(NOON)

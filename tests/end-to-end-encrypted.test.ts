@@ -23,11 +23,11 @@ function keys() {
 /**
  * A carrier that hands bytes to a NoiseBox and records every byte in transit.
  *
- * Standing in for the relay: it moves frames and is expected to learn nothing
+ * Standing in for FTW Cloud: it moves frames and is expected to learn nothing
  * from them.
  */
 class TappedCarrier extends CarrierBase implements Carrier {
-  readonly kind: CarrierState = 'relay'
+  readonly kind: CarrierState = 'tunnel'
   readonly seen: Uint8Array[] = []
   #peer: NoiseBox
   #status: CarrierStatus = { phase: 'connecting' }
@@ -210,7 +210,7 @@ describe('pinning is what makes the box the box', () => {
     const appKeys = keys()
 
     const sim = new SimBox({ now: () => Date.now() })
-    // The relay, or anyone on the wire, answering with its own key.
+    // FTW Cloud, or anyone on the wire, answering with its own key.
     const noiseBox = new NoiseBox({ box: sim, staticKey: impostor })
     const wire = new TappedCarrier(noiseBox)
 

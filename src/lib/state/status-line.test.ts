@@ -213,10 +213,10 @@ describe('the status line against a home', () => {
     expect(from(waiting, { ...phone, noCarrier: true, online: false })).toBe('AS OF 10:00 · PHONE OFFLINE')
   })
 
-  /* The relay closes with 4429 when this home already has as many phones
+  /* FTW Cloud closes with 4429 when this home already has as many phones
    * watching as it serves. The phone keeps trying, and the line says why
    * nothing arrives for as long as it lasts, never that the box is gone. */
-  it('says FTW is busy while a full relay turns this phone away', () => {
+  it('says FTW is busy while a full home turns this phone away', () => {
     const cached = { carrier: 'none' as const, srcState: 'stale' as const, ageMs: 30_000, lastFrameAtMs: null, cachedAtMs: T }
     const turnedAway = site({ ...cached, connectionWaitMs: 5_000, session: { phase: 'failed', busy: true } })
     expect(from(turnedAway)).toBe('AS OF 10:00 · FTW BUSY')

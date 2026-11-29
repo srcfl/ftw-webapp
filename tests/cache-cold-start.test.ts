@@ -163,7 +163,7 @@ describe('cold start paints from cache', () => {
 
     // A late cache read must never clobber fresher data.
     expect(session.state.fields).toEqual(live)
-    expect(session.state.carrier).toBe('relay')
+    expect(session.state.carrier).toBe('tunnel')
   })
 
   it('leaves the carrier in charge when the cache read lands mid-handshake', async () => {
@@ -193,9 +193,9 @@ describe('cold start paints from cache', () => {
     await settle(20)
 
     // The cache painted its data and left the connection alone.
-    expect(afterRestore).toEqual({ phase: 'handshaking', carrier: 'relay' })
+    expect(afterRestore).toEqual({ phase: 'handshaking', carrier: 'tunnel' })
     expect(second.state.phase).toBe('streaming')
-    expect(second.state.carrier).toBe('relay')
+    expect(second.state.carrier).toBe('tunnel')
   })
 
   it('still paints from cache when the connect that outran it dies', async () => {

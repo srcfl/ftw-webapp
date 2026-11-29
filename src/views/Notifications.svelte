@@ -201,7 +201,7 @@
           />
         {/each}
         {#if g.title === 'The box and its devices' && notify.enabled}
-          <!-- The relay's own, with no switch: the box cannot gate a message
+          <!-- FTW Cloud's own, with no switch: the box cannot gate a message
                about its own absence. It follows this phone's subscription. -->
           <Row
             label={KIND_LABELS['box.unreachable']}

@@ -1,7 +1,7 @@
 /* Demo wiring: a simulated box, ticking in the browser.
  *
- * Lets the whole client be tested and demonstrated without hardware, a relay,
- * or a Pi on the desk. Production loads it only after someone chooses the
+ * Lets the whole client be tested and demonstrated without hardware, FTW
+ * Cloud or a Pi on the desk. Production loads it only after someone chooses the
  * public demo; it never sits on the path to the first frame.
  *
  * Fault switches are exposed on `window.ftwSim` so the failure states can be
@@ -25,8 +25,8 @@ export interface SimHandle {
    * The failure state that cannot be reached with a fault switch: the box is
    * fine, the connection is not. Everything asked for rather than streamed —
    * the plan, a history window, the price day — fails the moment this is
-   * called, and healing is what happens on the way back. `drop('relay is
-   * busy')` closes it as a full relay does.
+   * called, and healing is what happens on the way back. `drop('home is
+   * full')` closes it as FTW Cloud does for a full home.
    */
   drop: (reason?: string) => void
   restore: () => void
@@ -42,7 +42,7 @@ export function attachSimulatedSite(store: SiteStore): SimHandle {
   // simulated cable is in (17:00 to 07:00 UTC), and the Zoe away.
   const box = new SimBox({ cars: twoCars(Date.now()) })
 
-  // Roughly what the relay costs in production. Zero latency would hide every
+  // Roughly what FTW Cloud costs in production. Zero latency would hide every
   // pending state the UI is supposed to handle.
   const carrier = new LoopbackCarrier(box, { latencyMs: 120 })
   store.connect(carrier)

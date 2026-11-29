@@ -90,7 +90,7 @@ describe('"Are we in control?"', () => {
     const sheet = await screen.findByRole('dialog')
     expect(sheet.getAttribute('aria-label')).toBe('Are we in control?')
     const text = () => (sheet.textContent ?? '').replace(/\s+/g, ' ')
-    expect(text()).toMatch(/Readings\s?Live via encrypted relay|Readings\s?Live, encrypted via FTW Cloud/)
+    expect(text()).toMatch(/Readings\s?Live, encrypted via FTW Cloud/)
     expect(text()).toContain('Lit: read just now.')
     expect(text()).toContain('Grey: the last reading.')
     expect(text()).toContain('Pale: the plan.')

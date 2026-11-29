@@ -29,7 +29,7 @@ export interface NodeFreshness {
   sourceName: string | null
 }
 
-const CONNECTED = new Set<CarrierState>(['relay', 'tunnel', 'webrtc', 'cloud'])
+const CONNECTED = new Set<CarrierState>(['tunnel', 'webrtc', 'cloud'])
 
 export function isLive(f: NodeFreshness): boolean {
   return CONNECTED.has(f.carrier) && f.srcState === 'live'
@@ -79,7 +79,6 @@ export function deviceName(name: string | null | undefined): string | null {
 }
 
 const VIA: Record<CarrierState, string> = {
-  relay: 'VIA RELAY',
   tunnel: 'ENCRYPTED VIA FTW CLOUD',
   webrtc: 'VIA DIRECT LINK',
   cloud: 'VIA FTW CLOUD',
@@ -89,8 +88,8 @@ const VIA: Record<CarrierState, string> = {
 
 /**
  * The foot of a node's page: how the reading reaches this device, the
- * device behind it, and how often that device reads, as in "VIA RELAY ·
- * SUNGROW · READS EVERY 1 S". The home has no device of its own: the box
+ * device behind it, and how often that device reads, as in "ENCRYPTED VIA
+ * FTW CLOUD · SUNGROW · READS EVERY 1 S". The home has no device of its own: the box
  * calculates it. While the status line under the title gives the home's
  * age (`titleSaysAge`) the footer does not repeat it; otherwise a node that
  * is not live starts with its own, "○ AS OF 14:05", a clock time and never a

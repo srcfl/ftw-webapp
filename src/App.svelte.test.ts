@@ -41,11 +41,11 @@ class QuietResizeObserver {
 }
 globalThis.ResizeObserver ??= QuietResizeObserver as unknown as typeof ResizeObserver
 
-/* The relay, stubbed at the one seam the shell reaches it through.
+/* The carrier, stubbed at the one seam the shell reaches it through.
  *
  * Not to make failing convenient: a test that opens a real socket passes or
  * fails on whatever the machine's network is doing that morning. Nothing
- * arriving is one screen whether the relay refused, the box is mid-update or
+ * arriving is one screen whether FTW Cloud refused, the box is mid-update or
  * the phone is on a train, and that screen is what is under test below.
  *
  * The sign-out tests never reach this. They run on the simulator's reserved
@@ -79,7 +79,7 @@ function promiseGate<T>() {
 
 /** A carrier whose owner and close can be observed without opening a socket. */
 class TrackedCarrier extends CarrierBase implements Carrier {
-  readonly kind = 'relay' as const
+  readonly kind = 'tunnel' as const
   readonly rttMs = null
   status: CarrierStatus = { phase: 'connecting' }
   attached = false
@@ -680,13 +680,13 @@ describe('the settling pane', () => {
 /* The state this whole screen was built for, and the one it used to get wrong.
  *
  * A phone that is paired, cannot reach its box and has nothing cached. Not a
- * corner: it is a phone indoors on a dead relay, a box mid-update, a first
+ * corner: it is a phone indoors with no signal, a box mid-update, a first
  * launch away from home. Nothing has arrived from anywhere, so every reading
  * the shell judges "paired" by is missing — and the app said two opposite
  * things at once, one tab apart.
  *
- * A real box id, not the simulator's reserved one, so the app takes the relay
- * path and finds nothing at the end of it.
+ * A real box id, not the simulator's reserved one, so the app takes the FTW
+ * Cloud path and finds nothing at the end of it.
  */
 const UNREACHABLE_ID = 'box-real'
 
@@ -764,7 +764,7 @@ describe('the way back, for a phone that cannot get in', () => {
 
   /** A carrier that opens and says nothing: a box that will not have us. */
   class SilentCarrier extends CarrierBase implements Carrier {
-    readonly kind = 'relay' as const
+    readonly kind = 'tunnel' as const
     readonly rttMs = null
     readonly status: CarrierStatus = { phase: 'connecting' }
     send(): void {}
@@ -850,7 +850,7 @@ describe('the way back, for a phone that cannot get in', () => {
     }
     // The device key lives in its own database, `ftw-identity`, which the
     // clear above does not touch — so without this a phone meant to have no
-    // key inherits one from the test before and opens a real relay socket.
+    // key inherits one from the test before and opens a real FTW Cloud socket.
     await resetIdentity(openVaultStore())
     // A phone has a camera. Without one the scan offer is correctly absent,
     // and these tests would be measuring jsdom rather than the screen.

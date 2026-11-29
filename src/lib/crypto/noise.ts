@@ -3,7 +3,7 @@
  * IK is chosen for one reason: the initiator already knows the responder's
  * static key. The app reads it optically off the QR code on the box, so the
  * trust anchor never travels through Sourceful's cloud. A hostile or compelled
- * relay can drop frames, but it cannot present itself as a box — it would have
+ * service can drop frames, but it cannot present itself as a box — it would have
  * to produce a valid DH against a key it has never seen.
  *
  * The pattern:
@@ -363,8 +363,8 @@ export class HandshakeState {
     this.#sym.mixHash(opts.prologue ?? new Uint8Array(0))
 
     // IK's pre-message `<- s`: both ends hash the responder's static key
-    // before the first byte moves. That is what makes a relay substituting its
-    // own key fail at the first decryption instead of at some later layer.
+    // before the first byte moves. That is what makes a carrier substituting
+    // its own key fail at the first decryption instead of at some later layer.
     if (initiator) {
       if (!remoteStatic || remoteStatic.length !== DH_BYTES) {
         throw new NoiseError('IK needs the responder static key up front', 'E_NOISE_KEY')
@@ -465,7 +465,7 @@ export class HandshakeState {
     sym.mixHash(re)
     sym.mixKey(await this.#s.diffieHellman(re))
     // Fails here when the initiator pinned somebody else's static key, which
-    // is exactly the relay-impersonation case.
+    // is exactly the case of a carrier posing as the box.
     const rs = sym.decryptAndHash(message.subarray(DH_BYTES, encStaticEnd))
     sym.mixKey(await this.#s.diffieHellman(rs))
     const payload = sym.decryptAndHash(message.subarray(encStaticEnd))
@@ -495,9 +495,9 @@ export class HandshakeState {
     }
 
     // All mixing runs against a copy, which becomes the state only once the
-    // tag verifies. The relay broadcasts every frame in the room, and message
-    // 2 is exactly 48 bytes — two phones connecting at once read each other's
-    // replies. Mixing a stray one into the live state before the tag check
+    // tag verifies. A carrier may hand this phone a reply meant for another
+    // (the retired relay broadcast every frame in its room), and message 2 is
+    // exactly 48 bytes. Mixing a stray one into the live state before the tag check
     // would poison ck and h, and the genuine reply could never authenticate.
     const sym = this.#sym.clone()
     const re = message.subarray(0, DH_BYTES)

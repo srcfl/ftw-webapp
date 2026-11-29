@@ -192,7 +192,7 @@ describe('the Plan screen before the box has answered', () => {
  * The other half of the healing, and the half that had none. A carrier that
  * drops is the loud failure: the phase moves, and everything asked for is
  * asked for again on the way back. Every quieter one leaves the phase exactly
- * where it is — a bulk answer lost on the relay, the eight-second deadline
+ * where it is — a bulk answer lost on the way, the eight-second deadline
  * against a box busy replanning, E_BOOTING for the minutes after an update —
  * and one of those used to be terminal for this screen. The sentence stayed
  * up until the tab was closed, promising a load that nothing would ever make.

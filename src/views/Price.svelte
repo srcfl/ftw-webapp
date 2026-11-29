@@ -164,7 +164,7 @@
   // A plan from a box out of reach may have changed since: the bars go back
   // to ink rather than show what may no longer happen.
   const away = $derived(
-    !(site.carrier === 'relay' || site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
+    !(site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
   )
   const sessionPlan = $derived(plan.plan)
   const entry = $derived(

@@ -665,8 +665,8 @@ export class SimBox {
 
     this.#seq += 1
 
-    // A tick is sent when nothing changed. Silence would itself be a signal:
-    // it would tell the relay operator that nothing happened in the house.
+    // A tick is sent when nothing changed, so the phone can tell a quiet
+    // house from a lost session.
     const envelope =
       Object.keys(fields).length > 0 || sourcesChanged
         ? {

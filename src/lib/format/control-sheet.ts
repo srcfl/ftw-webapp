@@ -67,7 +67,7 @@ export function readingsWords(r: {
   phase: SessionPhase
   waitMs: number
   noCarrier: boolean
-  /** A full relay turned this phone away; see SessionState.busy. */
+  /** A full home turned this phone away; see SessionState.busy. */
   busy?: boolean
   lastReadingMs: number | null
   zone?: string | null
@@ -80,13 +80,12 @@ export function readingsWords(r: {
       default: return 'Encrypted via FTW Cloud · readings'
     }
   }
-  if (r.carrier === 'relay' || r.carrier === 'webrtc') {
-    const home = r.carrier === 'webrtc'
+  if (r.carrier === 'webrtc') {
     switch (r.srcState) {
-      case 'live': return home ? 'Live at home' : 'Live via encrypted relay'
-      case 'never': return home ? 'Home link connected · no reading yet' : 'Encrypted relay connected · no reading yet'
-      case 'down': return home ? 'Home link connected · a device stopped responding' : 'Encrypted relay connected · a device stopped responding'
-      default: return home ? 'Home link connected · readings' : 'Encrypted relay connected · readings'
+      case 'live': return 'Live at home'
+      case 'never': return 'Home link connected · no reading yet'
+      case 'down': return 'Home link connected · a device stopped responding'
+      default: return 'Home link connected · readings'
     }
   }
   if (r.phase === 'terminated') return 'Access ended'
@@ -96,7 +95,6 @@ export function readingsWords(r: {
   if (reaching && r.waitMs < REACHING_FOR_MS) {
     if (r.phase === 'failed') return 'Reconnecting to your box'
     if (r.phase === 'subscribing') return 'Waiting for live readings'
-    if (r.phase === 'handshaking' && r.transport === 'relay') return 'Securing encrypted relay'
     if (r.phase === 'handshaking' && r.transport === 'tunnel') return 'Securing link via FTW Cloud'
     if (r.phase === 'handshaking' && r.transport === 'webrtc') return 'Securing home link'
     return 'Connecting to your box'

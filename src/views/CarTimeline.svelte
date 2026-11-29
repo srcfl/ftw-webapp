@@ -32,7 +32,7 @@
 
   let { site, windows, line, zone }: Props = $props()
 
-  /** The longest silence the relay leaves between two frames. */
+  /** The longest silence between two frames while readings stream. */
   const SOURCE_GAP_MS = 3_500
   const COLOR = 'var(--energy-mobility)'
   /** The least the scale reaches, so a quiet car's noise stays small. */

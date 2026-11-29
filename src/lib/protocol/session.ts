@@ -116,7 +116,7 @@ export interface SessionState {
    */
   heardFromBox: boolean
   /**
-   * The carrier last closed because the relay serves as many phones for this
+   * The carrier last closed because FTW Cloud serves as many phones for this
    * home as it can (close 4429). Not a fault, and not this phone's to fix;
    * cleared when a carrier opens.
    */
@@ -187,7 +187,8 @@ export interface SessionOptions {
 /**
  * How long a history request waits before giving up.
  *
- * Generous, because a two-year window is dozens of bulk frames over a relay.
+ * Generous, because a two-year window is dozens of bulk frames through FTW
+ * Cloud.
  * The point is not to be quick about failing — it is that the promise always
  * settles, so a view can never be left waiting on a reply that was lost.
  */
@@ -205,7 +206,7 @@ interface PendingHistory {
  * How long a call to the box's own API waits before giving up.
  *
  * History's deadline, for history's reason: a four-megabyte answer is around
- * 340 chunks, which is a real amount of time over a relay. Being quick about
+ * 340 chunks, which takes real time through FTW Cloud. Being quick about
  * failing is not the point — the point is that the promise always settles.
  */
 export const API_TIMEOUT_MS = 20_000
@@ -259,7 +260,7 @@ export const BOOT_RETRY_MS = 5_000
 /**
  * How long an intent stays valid, in ms of box uptime.
  *
- * Two minutes. Long enough to survive a slow relay and a reconnection, short
+ * Two minutes. Long enough to survive a slow link and a reconnection, short
  * enough that a command queued while the phone was in a tunnel is refused
  * rather than acted on as though the user had just pressed the button.
  */
@@ -622,7 +623,7 @@ export class Session {
    *
    * Bulk lane, and never lane 0: the path, the query and the body all vary in
    * length with what was asked, and lane 0's constant size is the privacy
-   * control that keeps a household's load pattern out of the relay's view.
+   * control that keeps a household's load pattern out of FTW Cloud's view.
    *
    * Resolves with whatever the box's handler said, status included — a 404 is
    * an answer here, not a failure. Rejects with `ApiError` when the box sent a
@@ -912,7 +913,7 @@ export class Session {
 
     this.#patch({ phase: 'subscribing' })
     if (b.subscribed) {
-      // Visibility can change while hello crosses the relay. The accepted
+      // Visibility can change while hello is on its way. The accepted
       // cadence is the one carried by that hello; send only if the latest ask
       // has moved since then.
       if (

@@ -1,4 +1,4 @@
-import { CarrierBase, type Carrier, type CarrierStatus } from './carrier'
+import { BUSY_REASON, CarrierBase, type Carrier, type CarrierStatus } from './carrier'
 import { HandshakeState, type StaticKey, type KeyPair } from '$lib/crypto/noise'
 import { NoiseTransport } from '$lib/crypto/transport'
 import { decodeBase64url } from '$lib/identity/base64url'
@@ -253,7 +253,8 @@ export class CloudTunnelCarrier extends CarrierBase implements Carrier {
     }
     this.#drop()
     this.#keyIndex = 0
-    this.#setStatus({ phase: 'closed', reason: `Cloud connection closed (${code})`, retryable: code !== 4408 })
+    const said = code === 4429 ? BUSY_REASON : `Cloud connection closed (${code})`
+    this.#setStatus({ phase: 'closed', reason: said, retryable: code !== 4408 })
     if (code === 4408) return
     if (code === 4403) {
       const ceiling = Math.min(300_000, 15_000 * 2 ** Math.min(this.#refusals++, 5))

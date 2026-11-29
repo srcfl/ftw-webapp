@@ -8,9 +8,9 @@ import { linkCounters, resetLinkCounters } from '$lib/perf/link'
 
 /* A stray frame during the handshake must not end the carrier.
  *
- * The relay broadcasts the box's frames to every stream in a room, so a
- * second phone in the same house starts its handshake into a running 1 Hz
- * telemetry stream. Those frames are not message 2. Feeding them to
+ * A carrier may hand one phone the box's frames for another (the retired
+ * relay sent them to every stream in a room), so a second phone in the same
+ * house can start its handshake into a running 1 Hz telemetry stream. Those frames are not message 2. Feeding them to
  * readMessage used to close the carrier non-retryably — a household where
  * the first phone works and the second never can, and a one-packet kill
  * switch for anyone able to write to the socket.
@@ -18,7 +18,7 @@ import { linkCounters, resetLinkCounters } from '$lib/perf/link'
 
 /** An inner carrier a test can push arbitrary bytes through. */
 class FakeInner extends CarrierBase implements Carrier {
-  readonly kind: CarrierState = 'relay'
+  readonly kind: CarrierState = 'tunnel'
   readonly sent: Uint8Array[] = []
   wakeCalls = 0
   #status: CarrierStatus = { phase: 'connecting' }
@@ -193,8 +193,8 @@ describe('a handshake meeting somebody else’s frames', () => {
     inner.deliver(await responder.writeMessage())
     await vi.advanceTimersByTimeAsync(10)
 
-    // A second phone, with its own Noise session to the same box. The relay
-    // sends the box's reply and transport frames to both phones.
+    // A second phone, with its own Noise session to the same box. The carrier
+    // hands the box's reply and transport frames to both phones.
     const other = carrierUnderTest(sharedBox)
     other.inner.open()
     await vi.advanceTimersByTimeAsync(10)
@@ -210,7 +210,8 @@ describe('a handshake meeting somebody else’s frames', () => {
     const own = boxTransport.encrypt(Uint8Array.from([1, 2, 3]))
     const foreign = otherBoxTransport.encrypt(Uint8Array.from([9, 9, 9]))
 
-    // Auth, bad shape and replay are all normal on a shared relay room.
+    // Auth, bad shape and replay are all normal when frames for another
+    // phone arrive.
     inner.deliver(foreign)
     inner.deliver(new Uint8Array(3))
     inner.deliver(own)

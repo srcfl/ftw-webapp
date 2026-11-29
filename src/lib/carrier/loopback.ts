@@ -35,7 +35,7 @@ export class LoopbackCarrier extends CarrierBase implements Carrier {
     super()
     this.#box = box
     this.#latencyMs = opts.latencyMs ?? 120
-    this.kind = opts.kind ?? 'relay'
+    this.kind = opts.kind ?? 'tunnel'
 
     this.#listen()
     this.#open()
