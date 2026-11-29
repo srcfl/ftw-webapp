@@ -105,8 +105,15 @@ describe('the box session through FTW Cloud', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(h.inner.status).toEqual({ phase: 'closed', reason: BUSY_REASON, retryable: true })
     expect(h.session.state.busy).toBe(true)
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(h.sockets.length).toBeGreaterThan(1)
+    // A redial the service has not yet answered leaves the phone busy.
+    h.silent(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(h.sockets).toHaveLength(2)
+    expect(h.session.state.busy).toBe(true)
+    h.silent(false)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(h.session.state.phase).toBe('streaming')
+    expect(h.session.state.busy).toBe(false)
   })
 
   it('bounds repeated tunnel endings and never replays an old box frame', async () => {

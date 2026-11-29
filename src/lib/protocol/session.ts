@@ -117,8 +117,9 @@ export interface SessionState {
   heardFromBox: boolean
   /**
    * The carrier last closed because FTW Cloud serves as many phones for this
-   * home as it can (close 4429). Not a fault, and not this phone's to fix;
-   * cleared when a carrier opens.
+   * home as it can (close 4429). Not a fault, and not this phone's to fix.
+   * It holds while the carrier dials again, and clears when the box answers
+   * hello or a new carrier takes over.
    */
   busy: boolean
   box: HelloOk['box'] | null
@@ -455,14 +456,14 @@ export class Session {
     // until the new socket opens. Pull-to-refresh and any other in-place
     // reconnect must never show an old stream as live while the new carrier
     // is still dialling.
-    this.#patch({ phase: 'idle', carrier: 'none' })
+    this.#patch({ phase: 'idle', carrier: 'none', busy: false })
     this.#carrier = carrier
 
     this.#unsub.push(
       carrier.onFrame((bytes) => this.#onFrame(bytes)),
       carrier.onStatus((status) => {
         if (status.phase === 'open') {
-          this.#patch({ phase: 'handshaking', carrier: carrier.kind, busy: false })
+          this.#patch({ phase: 'handshaking', carrier: carrier.kind })
           this.#sendHello()
         } else if (status.phase === 'closed') {
           // Losing the carrier does not clear the readings. They are still
@@ -485,7 +486,7 @@ export class Session {
     )
 
     if (carrier.status.phase === 'open') {
-      this.#patch({ phase: 'handshaking', carrier: carrier.kind, busy: false })
+      this.#patch({ phase: 'handshaking', carrier: carrier.kind })
       this.#sendHello()
     }
   }
@@ -892,6 +893,7 @@ export class Session {
       // before roles — and that box lets every paired phone do everything.
       scopes: new Set(b.scopes ?? ROLE_SCOPES[b.role ?? ROLE_OWNER] ?? []),
       heardFromBox: true,
+      busy: false,
       modes: b.modes ?? [],
       box: b.box,
       uptimeMs: b.clock.uptimeMs,
