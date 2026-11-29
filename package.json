@@ -13,7 +13,6 @@
     "build": "vite build",
     "build:stats": "WRANGLER_WRITE_LOGS=0 wrangler deploy --dry-run --config stats/wrangler.jsonc --outdir stats/dist",
     "preview": "vite preview",
-    "icons": "node scripts/make-icons.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json && npm run check:stats",
     "check:stats": "tsc -p stats/tsconfig.json && npm run types:stats -- --check",
     "check:contract": "node scripts/check-contract-drift.mjs",
