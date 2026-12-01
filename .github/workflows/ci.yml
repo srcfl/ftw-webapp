@@ -31,7 +31,7 @@ jobs:
   # that needs a second repository — and because a suite that cannot run on a
   # laptop should not be the reason `npm run verify` fails on one.
   contract:
-    name: the registry and push catalogue have not drifted from the box
+    name: the registry, push catalogue and research schema have not drifted from the box
     runs-on: [self-hosted, macOS, mac-mini]
     steps:
       - uses: actions/checkout@v5
@@ -76,12 +76,14 @@ jobs:
           ref: ${{ steps.pair.outputs.ref }}
           path: .box
           token: ${{ secrets.FTW_CONTRACT_TOKEN || github.token }}
-          # The registry, the push catalogue beside it, and the theme the
-          # vendored components read their tokens from. Same names and same
-          # bytes for the first two; same resolved values for the third.
+          # The registry, the push catalogue and the research schema beside
+          # it, and the theme the vendored components read their tokens from.
+          # Same names and same bytes for the first three; same resolved
+          # values for the theme.
           sparse-checkout: |
             contract/registry.yaml
             contract/push-catalogue.yaml
+            contract/research-episode-v1.schema.json
             web/components/theme.css
           sparse-checkout-cone-mode: false
 

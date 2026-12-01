@@ -31,7 +31,7 @@ beforeEach(() => {
   // A stand-in for the box's checkout, seeded from this repository's own
   // copies — which is what "no drift" means.
   boxContract = mkdtempSync(join(tmpdir(), 'ftw-box-contract-'))
-  for (const name of ['registry.yaml', 'push-catalogue.yaml']) {
+  for (const name of ['registry.yaml', 'push-catalogue.yaml', 'research-episode-v1.schema.json']) {
     cpSync(join(ROOT, 'contract', name), join(boxContract, name))
   }
 })
@@ -46,7 +46,30 @@ describe('the contract drift check', () => {
 
     expect(out).toContain('registry.yaml matches')
     expect(out).toContain('push-catalogue.yaml matches')
+    expect(out).toContain('research-episode-v1.schema.json matches')
     expect(status).toBe(0)
+  })
+
+  it('fails when the box’s research schema allows a key this copy does not', () => {
+    // research.ftw.energy checks uploads against this copy. A box that
+    // sends a field the copy does not name would see every upload refused.
+    const theirs = join(boxContract, 'research-episode-v1.schema.json')
+    writeFileSync(theirs, '{"additionalProperties": true}\n')
+
+    const { status, out } = run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('research-episode-v1.schema.json have drifted')
+  })
+
+  it('treats a missing research schema as a failure, never as agreement', () => {
+    rmSync(join(boxContract, 'research-episode-v1.schema.json'))
+
+    const { status, out } = run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('research-episode-v1.schema.json')
+    expect(out).toContain('not agreement')
   })
 
   it('fails when the box’s push catalogue says something else', () => {

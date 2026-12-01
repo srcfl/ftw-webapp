@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path'
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** Every file that is one file in two repositories. */
-const PAIRED = ['registry.yaml', 'push-catalogue.yaml']
+const PAIRED = ['registry.yaml', 'push-catalogue.yaml', 'research-episode-v1.schema.json']
 
 /** Exit with a sentence that says what to do, not what went wrong inside. */
 function stop(message) {

@@ -1,0 +1,36 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ftw-research",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "research.ftw.energy",
+      "custom_domain": true
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "EPISODES",
+      "bucket_name": "ftw-research-episodes",
+      // Household data stays in the EU.
+      "jurisdiction": "eu"
+    }
+  ],
+  // No invocation logs and no traces: both record request headers, and so the
+  // sender's address and the research key. The Worker itself logs only the
+  // kind of an unexpected error, never a header or a body.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": false
+    }
+  }
+}
