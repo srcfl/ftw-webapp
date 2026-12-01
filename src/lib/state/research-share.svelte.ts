@@ -41,6 +41,8 @@ export interface ResearchShare {
   asked: boolean | null
   /** Days sent; the box sends one episode per day. */
   sentDays: number
+  /** Deletions of what was sent, still to reach the receiver. */
+  deletesPending: number
 }
 
 /** The box's answer, or null when it is not the answer this app knows. */
@@ -48,13 +50,18 @@ export function readShare(raw: unknown): ResearchShare | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (typeof r['sharing'] !== 'boolean' || typeof r['allowed'] !== 'boolean') return null
-  const sent = r['sent_episodes']
   return {
     sharing: r['sharing'],
     allowed: r['allowed'],
     asked: typeof r['asked'] === 'boolean' ? r['asked'] : null,
-    sentDays: typeof sent === 'number' && Number.isFinite(sent) && sent > 0 ? Math.floor(sent) : 0,
+    sentDays: count(r['sent_episodes']),
+    deletesPending: count(r['deletes_pending']),
   }
+}
+
+/** A count from the box, or none when it sent no count. */
+function count(n: unknown): number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
 /**
@@ -71,10 +78,14 @@ export function rowShown(share: ResearchShare | null, owner: boolean): boolean {
   return owner && share !== null
 }
 
-/** The row's one fact. */
-export function sentLine(share: ResearchShare): string {
-  if (!share.sharing) return 'Off.'
-  return `On. ${share.sentDays} ${share.sentDays === 1 ? 'day' : 'days'} sent.`
+/** The row's one fact, in the iPhone's words and order (`ResearchShare.fact`). */
+export function factLine(share: ResearchShare): string {
+  if (share.sharing) {
+    if (!share.allowed) return 'Paused. A partner controls this home.'
+    return share.sentDays === 1 ? 'On. 1 day sent.' : `On. ${share.sentDays} days sent.`
+  }
+  if (share.deletesPending > 0) return 'Off. Deleting what was sent…'
+  return share.allowed ? 'Off.' : 'Off. A partner controls this home.'
 }
 
 /** One home's sharing, read by the ask and by Settings alike. */

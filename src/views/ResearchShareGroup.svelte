@@ -16,7 +16,7 @@
     RESEARCH_URL,
     RESEARCH_WORDS as W,
     researchShare,
-    sentLine,
+    factLine,
   } from '$lib/state/research-share.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
 
@@ -84,7 +84,7 @@
       <Row label={W.cancel} onclick={keep} />
     {/if}
     {#snippet footer()}
-      {#if research.share}<p>{sentLine(research.share)}</p>{/if}
+      {#if research.share}<p>{factLine(research.share)}</p>{/if}
       <p><a href={RESEARCH_URL} target="_blank" rel="noopener noreferrer">{W.whatGoes}</a></p>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     {/snippet}

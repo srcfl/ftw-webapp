@@ -17,13 +17,13 @@ import {
   readShare,
   researchShare,
   rowShown,
-  sentLine,
+  factLine,
   type ResearchShare,
 } from './research-share.svelte'
 import { SiteStore } from './site.svelte'
 
 function share(over: Partial<ResearchShare> = {}): ResearchShare {
-  return { sharing: false, allowed: true, asked: false, sentDays: 0, ...over }
+  return { sharing: false, allowed: true, asked: false, sentDays: 0, deletesPending: 0, ...over }
 }
 
 describe('the ask', () => {
@@ -53,12 +53,20 @@ describe('the Settings row', () => {
     expect(rowShown(null, true)).toBe(false)
   })
 
-  it('says on and how many days went, or off', () => {
-    expect(sentLine(share())).toBe('Off.')
-    expect(sentLine(share({ sentDays: 9 }))).toBe('Off.')
-    expect(sentLine(share({ sharing: true }))).toBe('On. 0 days sent.')
-    expect(sentLine(share({ sharing: true, sentDays: 1 }))).toBe('On. 1 day sent.')
-    expect(sentLine(share({ sharing: true, sentDays: 42 }))).toBe('On. 42 days sent.')
+  it("says on and how many days went, or off, in the iPhone's words", () => {
+    expect(factLine(share())).toBe('Off.')
+    expect(factLine(share({ sentDays: 9 }))).toBe('Off.')
+    expect(factLine(share({ sharing: true }))).toBe('On. 0 days sent.')
+    expect(factLine(share({ sharing: true, sentDays: 1 }))).toBe('On. 1 day sent.')
+    expect(factLine(share({ sharing: true, sentDays: 42 }))).toBe('On. 42 days sent.')
+  })
+
+  it('says when a partner holds it, and while the sent days are being deleted', () => {
+    expect(factLine(share({ sharing: true, allowed: false, sentDays: 9 }))).toBe('Paused. A partner controls this home.')
+    expect(factLine(share({ deletesPending: 1 }))).toBe('Off. Deleting what was sent…')
+    expect(factLine(share({ allowed: false }))).toBe('Off. A partner controls this home.')
+    // Deleting comes first, as on the iPhone: it is what is happening now.
+    expect(factLine(share({ allowed: false, deletesPending: 2 }))).toBe('Off. Deleting what was sent…')
   })
 })
 
@@ -73,9 +81,9 @@ describe("the box's answer", () => {
         endpoint: 'https://research.ftw.energy',
         sent_episodes: 12,
         backfill_done: false,
-        deletes_pending: 0,
+        deletes_pending: 2,
       })
-    ).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 12 })
+    ).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 12, deletesPending: 2 })
   })
 
   it('takes a missing asked as not knowing, and a bad count as none', () => {
@@ -84,6 +92,7 @@ describe("the box's answer", () => {
       allowed: true,
       asked: null,
       sentDays: 0,
+      deletesPending: 0,
     })
   })
 
@@ -153,7 +162,7 @@ describe('asking the box', () => {
       { method: 'GET', path: '/api/research/share', body: undefined },
       { method: 'POST', path: '/api/research/share', body: { sharing: true } },
     ])
-    expect(share.share).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 0 })
+    expect(share.share).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 0, deletesPending: 0 })
     expect(share.askShown).toBe(false)
 
     const no = keepingBox()
@@ -166,7 +175,7 @@ describe('asking the box', () => {
       { method: 'GET', path: '/api/research/share', body: undefined },
       { method: 'POST', path: '/api/research/share', body: { sharing: false } },
     ])
-    expect(decline.share).toEqual({ sharing: false, allowed: true, asked: true, sentDays: 0 })
+    expect(decline.share).toEqual({ sharing: false, allowed: true, asked: true, sentDays: 0, deletesPending: 0 })
     expect(decline.askShown).toBe(false)
   })
 
@@ -232,7 +241,7 @@ describe('asking the box', () => {
     const refused = await research.answer(true).catch((err: unknown) => err)
     expect(refused).toBeInstanceOf(BoxApiError)
     expect((refused as BoxApiError).help).toBe('Something went wrong on your box. Nothing has changed.')
-    expect(research.share).toEqual({ sharing: false, allowed: true, asked: false, sentDays: 0 })
+    expect(research.share).toEqual({ sharing: false, allowed: true, asked: false, sentDays: 0, deletesPending: 0 })
     expect(research.askShown, 'a refused answer is no answer').toBe(true)
     expect(research.busy).toBe(false)
   })
@@ -286,7 +295,7 @@ describe('against the simulated box', () => {
     await landed(later.load())
     expect(later.askShown).toBe(false)
     expect(later.rowShown).toBe(true)
-    expect(sentLine(later.share!)).toBe('On. 14 days sent.')
+    expect(factLine(later.share!)).toBe('On. 14 days sent.')
     site.destroy()
     next.destroy()
   })

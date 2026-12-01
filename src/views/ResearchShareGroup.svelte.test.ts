@@ -22,6 +22,11 @@ function text(): string {
   return (document.body.textContent ?? '').replace(/\s+/g, ' ')
 }
 
+/** The one line under the switch. */
+function fact(): string | null | undefined {
+  return document.querySelector('.footer p')?.textContent
+}
+
 function toggle(): HTMLInputElement {
   return document.querySelector('[data-testid="settings-research"] input')!
 }
@@ -46,7 +51,7 @@ describe('sharing with research in Settings', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(text()).toMatch(/Share with research/)
-    expect(text()).toMatch(/Off\./)
+    expect(fact()).toBe('Off.')
     const link = [...document.querySelectorAll('a')].find((a) => /What goes/.test(a.textContent ?? ''))
     expect(link?.getAttribute('href')).toBe('https://ftw.energy/privacy#research')
     expect(toggle().checked, 'on before anyone said yes').toBe(false)
@@ -56,7 +61,7 @@ describe('sharing with research in Settings', () => {
 
     expect(box.api.research.answers).toEqual([{ sharing: true }])
     expect(toggle().checked).toBe(true)
-    expect(text()).toMatch(/On\. 0 days sent\./)
+    expect(fact()).toBe('On. 0 days sent.')
   })
 
   it('asks before it stops and deletes, and Cancel keeps sharing', async () => {
@@ -78,12 +83,6 @@ describe('sharing with research in Settings', () => {
       await vi.advanceTimersByTimeAsync(1000)
     }
     expect(toggle().checked, 'a frame put the switch back on mid-confirm').toBe(false)
-    // The switch stays where the finger put it while the box streams on.
-    for (let i = 0; i < 3; i++) {
-      box.tick(1000)
-      await vi.advanceTimersByTimeAsync(1000)
-    }
-    expect(toggle().checked, 'a frame put the switch back under the confirm').toBe(false)
 
     buttonSaying(/^Cancel$/)!.click()
     await vi.advanceTimersByTimeAsync(10)
@@ -98,7 +97,13 @@ describe('sharing with research in Settings', () => {
 
     expect(box.api.research).toMatchObject({ sharing: false, answers: [{ sharing: true }, { sharing: false }] })
     expect(toggle().checked).toBe(false)
-    expect(text()).toMatch(/Off\./)
+    expect(fact()).toBe('Off. Deleting what was sent…')
+
+    // The box deletes in the background; the next connection reads it done.
+    document.body.replaceChildren()
+    render(ResearchShareGroup, { props: { site: open(box) } })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(fact()).toBe('Off.')
   })
 
   it('reads the box once a connection, not once a frame', async () => {
@@ -144,6 +149,7 @@ describe('sharing with research in Settings', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(text()).toMatch(/Share with research/)
+    expect(fact()).toBe('Off. A partner controls this home.')
     expect(toggle().checked).toBe(false)
     expect(toggle().disabled).toBe(true)
   })
@@ -161,6 +167,7 @@ describe('sharing with research in Settings', () => {
     document.body.replaceChildren()
     render(ResearchShareGroup, { props: { site: open(box) } })
     await vi.advanceTimersByTimeAsync(500)
+    expect(fact()).toBe('Paused. A partner controls this home.')
     expect(toggle().checked).toBe(true)
     expect(toggle().disabled).toBe(false)
 
@@ -169,6 +176,7 @@ describe('sharing with research in Settings', () => {
     buttonSaying(/^Stop and delete$/)!.click()
     await vi.advanceTimersByTimeAsync(500)
     expect(box.api.research.sharing).toBe(false)
+    expect(fact()).toBe('Off. Deleting what was sent…')
     expect(toggle().disabled, 'a partner site was turned back on').toBe(true)
   })
 

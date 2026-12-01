@@ -788,12 +788,14 @@ export class SimApi {
   /**
    * GET /api/research/share as research.Status marshals it, plus `asked`.
    *
-   * A box sends the days it holds in the background after a yes, so the
-   * POST's answer says none have gone and the next read says they have.
+   * A box sends the days it holds in the background after a yes, and the
+   * deletions after a no, so the POST's answer says neither has happened and
+   * the next read says both have.
    */
   #researchStatus(read: boolean): Record<string, unknown> {
     const r = this.#research
     if (read && r.sharing) r.sentDays = SIM_RESEARCH_DAYS
+    if (read) r.deletesPending = 0
     return {
       sharing: r.sharing,
       allowed: r.allowed,
