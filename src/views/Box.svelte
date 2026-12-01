@@ -1,8 +1,9 @@
 <!--
   Settings, the fourth tab: the iPhone's list, in its order. The home's name
-  over its cars and the box's version, access, notifications, this phone, the price
-  shown, the look, and what FTW is. Each row opens a page; the page's address is under
-  #/settings, so the browser's back works and a notice can open one.
+  over its cars and the box's version, access, notifications, sharing with
+  research, this phone, the price shown, the look, and what FTW is. Each row
+  opens a page; the page's address is under #/settings, so the browser's back
+  works and a notice can open one.
 
   This screen used to be "Your FTW Box", one long page that was not to become
   a settings screen. The iPhone took a Settings tab (xorath, 11 Nov 2026: a
@@ -36,6 +37,7 @@
   import BoxVersionPage from '$views/BoxVersion.svelte'
   import Notifications from '$views/Notifications.svelte'
   import RemovePhone from '$views/RemovePhone.svelte'
+  import ResearchShareGroup from '$views/ResearchShareGroup.svelte'
   import Restart from '$views/Restart.svelte'
 
   interface Props {
@@ -159,6 +161,8 @@
     <Group>
       <Row icon="bell" label="Notifications" href={settingsHash('notifications')} />
     </Group>
+
+    <ResearchShareGroup {site} />
 
     <Group title="This phone">
       <Row label="Remove this phone" tone="alarm" href={settingsHash('remove')} />

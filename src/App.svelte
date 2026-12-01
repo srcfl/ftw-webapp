@@ -369,6 +369,23 @@
     if (store.siteId === id) void grantIfDue(store, id)
   })
 
+  /**
+   * The one-time ask to share with research, at the top of Now for the
+   * home's owner, as on the iPhone. Its code loads once an owner's session
+   * streams, never on the way to the first frame, and it stays mounted while
+   * that lasts, so it reads the box once a connection rather than once a
+   * visit to Now.
+   */
+  type ResearchAskComponent = (typeof import('$views/ResearchAsk.svelte'))['default']
+  let ResearchAsk = $state<ResearchAskComponent | null>(null)
+  const researchAskDue = $derived(
+    !demoActive && site.heardFromBox && site.canConfigure && site.session.phase === 'streaming'
+  )
+  $effect(() => {
+    if (!researchAskDue || ResearchAsk) return
+    void import('$views/ResearchAsk.svelte').then((m) => (ResearchAsk = m.default))
+  })
+
   /** Whatever is feeding the store: the development simulator, or nothing. */
   let stopFeed: (() => void) | undefined
   /** Public demo controls, kept separate from the development debug handle. */
@@ -774,6 +791,12 @@
       wayBack={demoActive ? null : () => (recovering = true)}
       back={router.page ? () => router.back() : null}
     />
+  {/if}
+
+  <!-- Above Now's pane rather than in it: Now lays itself out to the pane,
+       so the card takes its room from the page instead of pushing it down. -->
+  {#if ResearchAsk && researchAskDue && !recovering}
+    <ResearchAsk {site} shown={displayedRoute === 'now' && !router.page} />
   {/if}
 
   <main bind:this={scrollPane}>
