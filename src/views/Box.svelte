@@ -38,6 +38,7 @@
   import Notifications from '$views/Notifications.svelte'
   import RemovePhone from '$views/RemovePhone.svelte'
   import ResearchShareGroup from '$views/ResearchShareGroup.svelte'
+  import HelpGroup from '$views/HelpGroup.svelte'
   import Restart from '$views/Restart.svelte'
 
   interface Props {
@@ -163,6 +164,8 @@
     </Group>
 
     <ResearchShareGroup {site} />
+
+    <HelpGroup />
 
     <Group title="This phone">
       <Row label="Remove this phone" tone="alarm" href={settingsHash('remove')} />
