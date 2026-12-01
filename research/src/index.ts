@@ -14,7 +14,7 @@ const SCHEMA_PATH = '/schema/research-episode-v1.schema.json'
 
 const ABOUT = `FTW research uploads.
 
-FTW boxes whose owners said yes send 48-hour episodes of household load, solar,
+FTW boxes whose owners said yes send one-day episodes of household load, solar,
 prices, forecasts and plans here. Each household sends under a pseudonymous id
 derived from a key only its box holds. Turning sharing off deletes everything
 stored under that id.
