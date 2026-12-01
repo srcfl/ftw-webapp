@@ -39,6 +39,8 @@ import type { SimCars } from './cars'
 /** The box's FTW Cloud terms and the statistics policy they include. */
 const SIM_CLOUD_POLICY = 'ftw-cloud-2026-10-v3'
 const SIM_STATS_POLICY = 'ftw-project-stats-2026-10-v3'
+/** Days of history the simulated box holds to send to research. */
+const SIM_RESEARCH_DAYS = 14
 
 /**
  * The rule types the box's notifications engine knows — the catalogue kinds
@@ -192,6 +194,10 @@ const ROUTES: Record<string, RouteFacts> = {
   'GET /api/cloud': { tier: 'read' },
   'GET /api/cloud/stats-policy': { tier: 'read' },
   'POST /api/cloud/grant': { tier: 'configure', noStepUp: true },
+
+  // Sharing with research. Yes or no is the owner's, and the owner is enough.
+  'GET /api/research/share': { tier: 'read' },
+  'POST /api/research/share': { tier: 'configure', noStepUp: true },
 
   // At the box, in the house. A credential, a whole file, or a person needed
   // in the room.
@@ -400,6 +406,13 @@ export class SimApi {
   #cloud: { on: boolean; policy: string } = { on: false, policy: '' }
   /** Grants asked for, for a test to look at. */
   #cloudGrants = 0
+  /**
+   * Sharing with research as the box keeps it: off and never asked until the
+   * owner answers. `allowed` is false while a partner controls the site.
+   */
+  #research = { sharing: false, asked: false, allowed: true, sentDays: 0, deletesPending: 0 }
+  /** The bodies posted to /api/research/share, for a test to look at. */
+  #researchAnswers: unknown[] = []
   #plannerPrefs?: () => Record<string, unknown>
 
   /**
@@ -497,6 +510,17 @@ export class SimApi {
   /** The owner accepted the terms on the box's own page. */
   acceptCloudOnBox(): void {
     this.#cloud = { on: true, policy: SIM_CLOUD_POLICY }
+  }
+
+  /** Sharing with research, and every body posted to it. */
+  get research(): { sharing: boolean; asked: boolean; allowed: boolean; answers: readonly unknown[] } {
+    const { sharing, asked, allowed } = this.#research
+    return { sharing, asked, allowed, answers: [...this.#researchAnswers] }
+  }
+
+  /** A partner takes control of the site, or gives it back. */
+  set researchAllowed(on: boolean) {
+    this.#research.allowed = on
   }
 
   /**
@@ -668,6 +692,8 @@ export class SimApi {
       }
       return this.#cloudGrant(req.body)
     }
+    if (route === 'GET /api/research/share') return json(200, this.#researchStatus(true))
+    if (route === 'POST /api/research/share') return this.#researchSet(req.body)
 
     const update = this.#opts.update
     if (update && route === 'GET /api/version/check') return answer(update.check())
@@ -757,6 +783,51 @@ export class SimApi {
     }
     this.#cloud = { on: true, policy: SIM_CLOUD_POLICY }
     return json(200, this.#cloudStatus())
+  }
+
+  /**
+   * GET /api/research/share as research.Status marshals it, plus `asked`.
+   *
+   * A box sends the days it holds in the background after a yes, and the
+   * deletions after a no, so the POST's answer says neither has happened and
+   * the next read says both have.
+   */
+  #researchStatus(read: boolean): Record<string, unknown> {
+    const r = this.#research
+    if (read && r.sharing) r.sentDays = SIM_RESEARCH_DAYS
+    if (read) r.deletesPending = 0
+    return {
+      sharing: r.sharing,
+      allowed: r.allowed,
+      asked: r.asked,
+      ...(r.sharing ? { research_id: 'sim-research-0001' } : {}),
+      endpoint: 'https://research.ftw.energy',
+      sent_episodes: r.sentDays,
+      backfill_done: r.sharing && r.sentDays > 0,
+      deletes_pending: r.deletesPending,
+      ...(r.sentDays > 0 ? { last_upload_ms: this.#opts.now() } : {}),
+    }
+  }
+
+  /** POST /api/research/share {"sharing": bool}. Off queues the deletion of
+   *  what was sent. Either answer marks the home as asked. */
+  #researchSet(raw: Uint8Array | null): ApiAnswer {
+    let body: { sharing?: unknown }
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw ?? new Uint8Array()))
+    } catch {
+      body = {}
+    }
+    this.#researchAnswers.push(body)
+    if (typeof body.sharing !== 'boolean') {
+      return json(400, { error: 'send {"sharing": true} or {"sharing": false}' })
+    }
+    const r = this.#research
+    if (body.sharing && !r.sharing) r.sentDays = 0
+    if (!body.sharing && r.sharing) r.deletesPending += 1
+    r.sharing = body.sharing
+    r.asked = true
+    return json(200, this.#researchStatus(false))
   }
 
   /**
