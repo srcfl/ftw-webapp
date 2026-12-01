@@ -59,7 +59,7 @@ The box then forgets the key, so a later yes starts a new id.
 From the repository root, signed in to the Sourceful Cloudflare account:
 
 ```sh
-npx wrangler r2 bucket create ftw-research-episodes
+npx wrangler r2 bucket create ftw-research-episodes --jurisdiction eu
 npm run test:research
 npx wrangler deploy --config research/wrangler.jsonc
 ```

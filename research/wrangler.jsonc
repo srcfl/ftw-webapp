@@ -15,7 +15,9 @@
   "r2_buckets": [
     {
       "binding": "EPISODES",
-      "bucket_name": "ftw-research-episodes"
+      "bucket_name": "ftw-research-episodes",
+      // Household data stays in the EU.
+      "jurisdiction": "eu"
     }
   ],
   // No invocation logs and no traces: both record request headers, and so the
