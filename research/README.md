@@ -5,9 +5,10 @@ them only after its owner says yes; sharing is off by default.
 
 ## What it stores
 
-One episode is 48 hours of one household from local midnight: 15-minute
+One episode is one day of one household from local midnight: 15-minute
 load, solar, prices, forecasts, the box's plans, what the meters saw and a
-coarse outline of the site. The contract is
+coarse outline of the site. A box sends each day once, so consecutive days
+of one id join into longer windows. The contract is
 [`contract/research-episode-v1.schema.json`](../contract/research-episode-v1.schema.json),
 copied byte for byte from Core. The Worker checks every upload against that
 copy and serves it at `/schema/research-episode-v1.schema.json`.
