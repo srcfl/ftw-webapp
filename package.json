@@ -12,16 +12,20 @@
     "dev": "vite",
     "build": "vite build",
     "build:stats": "WRANGLER_WRITE_LOGS=0 wrangler deploy --dry-run --config stats/wrangler.jsonc --outdir stats/dist",
+    "build:research": "WRANGLER_WRITE_LOGS=0 wrangler deploy --dry-run --config research/wrangler.jsonc --outdir research/dist",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json && npm run check:stats",
+    "check": "svelte-check --tsconfig ./tsconfig.json && npm run check:stats && npm run check:research",
     "check:stats": "tsc -p stats/tsconfig.json && npm run types:stats -- --check",
+    "check:research": "tsc -p research/tsconfig.json && npm run types:research -- --check",
     "check:contract": "node scripts/check-contract-drift.mjs",
     "check:tokens": "node scripts/check-token-drift.mjs",
-    "test": "vitest run && npm run test:stats",
+    "test": "vitest run && npm run test:stats && npm run test:research",
     "test:stats": "WRANGLER_WRITE_LOGS=0 vitest run --config stats/vitest.config.ts",
+    "test:research": "WRANGLER_WRITE_LOGS=0 vitest run --config research/vitest.config.ts",
     "types:stats": "WRANGLER_WRITE_LOGS=0 wrangler types stats/worker-configuration.d.ts --config stats/wrangler.jsonc --include-runtime false",
+    "types:research": "WRANGLER_WRITE_LOGS=0 wrangler types research/worker-configuration.d.ts --config research/wrangler.jsonc --include-runtime false",
     "test:watch": "vitest",
-    "verify": "npm run check && npm run test && npm run build && npm run build:stats"
+    "verify": "npm run check && npm run test && npm run build && npm run build:stats && npm run build:research"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.21.3",
@@ -41,6 +45,7 @@
     "ws": "^8.21.2"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.6",
     "@noble/ciphers": "^2.2.0",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
