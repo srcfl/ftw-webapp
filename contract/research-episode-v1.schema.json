@@ -15,7 +15,7 @@
       "const": "ftw.research.episode/1"
     },
     "research_id": {
-      "description": "Lowercase hex of the first 16 bytes of SHA-256 over the box's secret research key. It stays the same while the owner shares, so all of one household's episodes join up. The key never leaves the box except in the Authorization header, and only its holder can add or delete episodes under this id. Turning sharing off deletes the episodes and the key; turning it on again starts a new id.",
+      "description": "Lowercase hex of the first 16 bytes of SHA-256 over the 32 bytes of the box's secret research key (the bytes, not their hex text). It stays the same while the owner shares, so all of one household's episodes join up. The key never leaves the box except in the Authorization header, and only its holder can add or delete episodes under this id. Turning sharing off deletes the episodes and the key; turning it on again starts a new id.",
       "type": "string",
       "pattern": "^[0-9a-f]{32}$"
     },
@@ -153,13 +153,15 @@
           "description": "IANA zone of the site, such as Europe/Stockholm. Episodes start at local midnight in it.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 64
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_+/-]{1,64}$"
         },
         "core_version": {
           "description": "FTW Core version that built the episode.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 64
+          "maxLength": 64,
+          "pattern": "^[0-9A-Za-z.+-]{1,64}$"
         },
         "start_ms": {
           "description": "Local midnight as Unix milliseconds. The true date: prices and zone reveal it anyway, so the box does not pretend to hide it.",
@@ -176,6 +178,7 @@
           "const": 96
         },
         "decision_stride": {
+          "description": "The simulator decides every 8 slots (two hours). Snapshots come every 4 slots, so it can also replay hourly decisions.",
           "const": 8
         },
         "data_resolution_min": {
@@ -666,7 +669,11 @@
               "type": "boolean"
             },
             "has_heat_pump": {
-              "type": "boolean"
+              "description": "null while the box cannot tell.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "has_demand_tariff": {
               "type": "boolean"
@@ -708,12 +715,14 @@
                 "south_deg": {
                   "type": "number",
                   "minimum": -90,
-                  "maximum": 90
+                  "maximum": 90,
+                  "multipleOf": 0.5
                 },
                 "west_deg": {
                   "type": "number",
                   "minimum": -180,
-                  "maximum": 180
+                  "maximum": 180,
+                  "multipleOf": 1
                 },
                 "height_deg": {
                   "const": 0.5
@@ -752,17 +761,17 @@
           "maximum": 0
         },
         "engine": {
-          "description": "Solver that made the plan, such as core or energyplan.",
+          "description": "Solver that made the plan, such as core or energyplan. other when the box's own name for it does not fit the pattern.",
           "type": "string",
-          "maxLength": 32
+          "pattern": "^[a-z0-9_.-]{1,32}$"
         },
         "status": {
           "type": "string",
-          "maxLength": 32
+          "pattern": "^[a-z0-9_.-]{1,32}$"
         },
         "mode": {
           "type": "string",
-          "maxLength": 32
+          "pattern": "^[a-z0-9_.-]{1,32}$"
         },
         "total_cost_ore": {
           "description": "Cost the plan expected over its whole horizon.",
@@ -805,12 +814,12 @@
             },
             "charge_efficiency": {
               "type": "number",
-              "minimum": 0,
+              "exclusiveMinimum": 0,
               "maximum": 1
             },
             "discharge_efficiency": {
               "type": "number",
-              "minimum": 0,
+              "exclusiveMinimum": 0,
               "maximum": 1
             },
             "terminal_soc_price_ore_kwh": {
