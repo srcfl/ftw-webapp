@@ -105,7 +105,7 @@ describe('leaving, from the phone', () => {
     // The home's name, off this phone's own disk, heads the first group.
     await screen.findByRole('heading', { name: 'Home' })
     const rows = [...document.querySelectorAll('.ftw-row')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())
-    const order = ['FTW on your box', 'Phones', 'Notifications', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
+    const order = ['FTW on your box', 'Phones', 'Notifications', 'Ask your AI assistant', 'Ask the community on Discord', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
     const found = order.map((label) => rows.findIndex((r) => r.startsWith(label)))
     expect(found.every((i) => i >= 0), rows.join(' | ')).toBe(true)
     expect([...found].sort((a, b) => a - b)).toEqual(found)

@@ -15,6 +15,7 @@
 <script lang="ts">
   import Group from '$lib/ui/Group.svelte'
   import Row from '$lib/ui/Row.svelte'
+  import HelpGroup from '$views/HelpGroup.svelte'
   // FTW's icon below 64 px, copied from the brand kit. Small enough that the
   // build inlines it into the script, so it shows offline too.
   import icon from '$lib/ui/ftw-icon-small.svg'
@@ -72,6 +73,8 @@
       </p>
     {/snippet}
   </Group>
+
+  <HelpGroup />
 
   <Group title="Privacy and support">
     <Row icon="hand" label="Privacy policy" href={PRIVACY_URL} />
