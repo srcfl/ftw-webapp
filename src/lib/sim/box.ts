@@ -120,6 +120,12 @@ export interface SimFaults {
    * `ftwSim.fault({ batteryControl: { status: 'limited', reason: 'learned_limit', ... } })`.
    */
   batteryControl: Record<string, unknown> | null
+  /**
+   * The share of each day the box knew the home's use, 0 to 1. Core
+   * compares only that time (srcfl/ftw#2144), so the savings read partial
+   * below 0.95 with every price in place: `ftwSim.fault({ homeKnownShare: 0.62 })`.
+   */
+  homeKnownShare: number
 }
 
 export const NO_FAULTS: SimFaults = {
@@ -132,6 +138,7 @@ export const NO_FAULTS: SimFaults = {
   histOutage: null,
   planStale: false,
   batteryControl: null,
+  homeKnownShare: 1,
 }
 
 
@@ -453,6 +460,7 @@ export class SimBox {
       now: this.#now,
       ceilingW: this.#ceilingW,
       batteryControl: () => this.faults.batteryControl,
+      homeKnownShare: () => this.faults.homeKnownShare,
       ...(opts.requireApiStepUp === undefined
         ? {}
         : { requireStepUp: opts.requireApiStepUp }),

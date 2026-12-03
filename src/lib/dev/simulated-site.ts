@@ -40,7 +40,13 @@ declare global {
 export function attachSimulatedSite(store: SiteStore): SimHandle {
   // A box that keeps cars, with two: the Model Y on the carport while the
   // simulated cable is in (17:00 to 07:00 UTC), and the Zoe away.
-  const box = new SimBox({ cars: twoCars(Date.now()) })
+  // `?homeKnown=0.62`: the box knew the home's use for that share of each
+  // day, so the savings read partial with every price in place.
+  const known = Number(new URLSearchParams(location.search).get('homeKnown'))
+  const box = new SimBox({
+    cars: twoCars(Date.now()),
+    faults: known > 0 && known <= 1 ? { homeKnownShare: known } : {},
+  })
 
   // Roughly what the relay costs in production. Zero latency would hide every
   // pending state the UI is supposed to handle.

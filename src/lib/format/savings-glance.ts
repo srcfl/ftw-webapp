@@ -34,6 +34,8 @@ export interface SavingsFigures {
   /** The box had a price for it. Without one, no money is shown. */
   priced: boolean
   savedMinor: number
+  /** The bill over the time the saving compares: `compared_actual_cost_ore`
+   *  (srcfl/ftw#2144). An older box sends only the whole bill. */
   actualMinor: number
   baselineMinor: number
   /** What buying cost and selling paid. The box gives these per day only. */
@@ -41,8 +43,12 @@ export interface SavingsFigures {
   soldMinor: number | null
   importWh: number
   exportWh: number
-  /** The share of the time the box had a price for, 0 to 1. */
+  /** The share of the time the box knew the home's use and had a price,
+   *  0 to 1: the time the saving compares. */
   pricedCoverage: number
+  /** The share of the time the box knew the home's use, 0 to 1. An older
+   *  box that does not say counts as 1. */
+  historyCoverage: number
 }
 
 export interface SavingsAnswer {
@@ -60,6 +66,19 @@ export interface StampedSavings {
 }
 
 const isPartial = (f: SavingsFigures) => f.priced && f.pricedCoverage < WHOLE_COVERAGE
+
+/** Why a partial span is partial: the box did not know the home's use (a
+ *  device that reported no power, or no record), it had no prices, or
+ *  both. About 1 % of a day goes unpriced where an interval straddles a
+ *  price slot, so a price gap must reach 5 % to be named. */
+function partialLine(f: SavingsFigures): string {
+  const share = (x: number) => `${Math.round(x * 100)}${NBSP}%`
+  const home = f.historyCoverage < WHOLE_COVERAGE
+  const prices = !home || f.historyCoverage - f.pricedCoverage >= 1 - WHOLE_COVERAGE
+  if (home && prices) return `Home use and prices known ${share(f.pricedCoverage)} of the time.`
+  if (home) return `The box knew home use for ${share(f.historyCoverage)} of the time.`
+  return `The box had prices for ${share(f.pricedCoverage)} of the time.`
+}
 
 function lastIndex<T>(list: readonly T[], test: (item: T) => boolean): number {
   for (let i = list.length - 1; i >= 0; i--) if (test(list[i]!)) return i
@@ -83,13 +102,14 @@ function figures(row: Wire, day: string, priced: boolean): SavingsFigures {
     day,
     priced,
     savedMinor: num(row, 'saved_ore'),
-    actualMinor: num(row, 'actual_cost_ore'),
+    actualMinor: maybe(row, 'compared_actual_cost_ore') ?? num(row, 'actual_cost_ore'),
     baselineMinor: num(row, 'baseline_cost_ore'),
     boughtMinor: maybe(row, 'import_cost_ore'),
     soldMinor: maybe(row, 'export_revenue_ore'),
     importWh: Math.max(0, num(row, 'import_wh')),
     exportWh: Math.max(0, num(row, 'export_wh')),
     pricedCoverage: Math.min(1, Math.max(0, num(row, 'priced_coverage_pct'))),
+    historyCoverage: Math.min(1, Math.max(0, maybe(row, 'history_coverage_pct') ?? 1)),
   }
 }
 
@@ -337,7 +357,7 @@ function reading(f: SavingsFigures, at: Phrase, money: SavingsMoney): SavingsRea
     `${earned ? 'Earned' : 'Cost'} ${money.text(f.actualMinor)} · with no solar or battery ${money.text(f.baselineMinor)}`,
   ]
   if (isPartial(f)) {
-    lines.push(`The box had prices for ${Math.round(f.pricedCoverage * 100)}${NBSP}% of the time.`)
+    lines.push(partialLine(f))
   } else if (f.boughtMinor !== null && f.soldMinor !== null) {
     lines.push(`Bought for ${money.text(f.boughtMinor)}, sold for ${money.text(f.soldMinor)}`)
   } else {
