@@ -9,12 +9,7 @@
   /** The iPhone's links, so both apps send people to the same pages. */
   export const PRIVACY_URL = 'https://ftw.energy/privacy'
   const SUPPORT_URL = 'https://ftw.energy/support'
-  /**
-   * The repository. A fork changes this line, as LICENSING.md asks: the
-   * links below must lead to the fork's own source. The build's commit pins
-   * them, as on the iPhone.
-   */
-  export const SOURCE_URL = 'https://github.com/srcfl/ftw-webapp'
+  const ARCHIVE_URL = 'https://github.com/srcfl/ftw-webapp-source-archive'
 </script>
 
 <script lang="ts">
@@ -44,12 +39,8 @@
     }
   }
 
-  const commit = /^[0-9a-f]{7,40}$/.test(__APP_BUILD__) ? __APP_BUILD__ : null
-  const sourceHref = commit ? `${SOURCE_URL}/tree/${commit}` : SOURCE_URL
-  const licenseHref = `${SOURCE_URL}/blob/${commit ?? 'main'}/LICENSE`
-
   const DOCUMENTS = [
-    { title: 'License', text: (t: Texts) => t.licenseText },
+    { title: 'Client license', text: (t: Texts) => t.licenseText },
     { title: 'Third-party licenses', text: (t: Texts) => t.thirdParty },
     { title: 'Earlier licenses and notices', text: (t: Texts) => t.notices },
   ] as const
@@ -73,14 +64,12 @@
     <Row label="Commit" value={__APP_BUILD__} mono />
   </Group>
 
-  <Group title="Source code">
-    <Row icon="archive" label={commit ? 'Source code of this version' : 'Source code on GitHub'} href={sourceHref} />
-    <Row icon="info" label={commit ? 'License at this commit' : 'License on GitHub'} href={licenseHref} />
+  <Group title="Client license">
+    <Row icon="archive" label="Earlier open-source versions" href={ARCHIVE_URL} />
     {#snippet footer()}
       <p>
-        FTW is free software. You may run, study, change and share it under the GNU AGPL v3 with the
-        additional permission in LICENSE. The link gives the complete source of this exact version, at
-        no charge.
+        Official builds may be used under the Sourceful FTW Client License. Earlier open versions keep
+        their original licenses and source history.
       </p>
     {/snippet}
   </Group>
@@ -100,7 +89,7 @@
           <pre class="selectable">{doc.text(texts)}</pre>
         {:else if textsFailed}
           <p class="dim">
-            The text didn't load. <a href="/licenses/LICENSE.txt">Read the license</a>.
+            The text didn't load. <a href="/licenses/ftw-client-1.0.txt">Read the client license</a>.
           </p>
         {/if}
       </details>

@@ -67,7 +67,7 @@ beforeAll(async () => {
   try {
     await build({ mode: 'production', logLevel: 'silent', build: { outDir } })
     expect(readdirSync(outDir, { recursive: true }).filter(name => String(name).endsWith('.map'))).toEqual([])
-    expect(readFileSync(join(outDir, 'licenses/LICENSE.txt'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
+    expect(readFileSync(join(outDir, 'licenses/ftw-client-1.0.txt'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
   } finally {
     if (priorNodeEnv === undefined) delete process.env['NODE_ENV']
     else process.env['NODE_ENV'] = priorNodeEnv
