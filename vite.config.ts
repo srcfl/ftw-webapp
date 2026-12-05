@@ -25,7 +25,7 @@ function serviceWorker(): Plugin {
     enforce: 'post',
 
     buildStart() {
-      this.emitFile({ type: 'asset', fileName: 'licenses/LICENSE.txt',
+      this.emitFile({ type: 'asset', fileName: 'licenses/ftw-client-1.0.txt',
         source: readFileSync(new URL('./LICENSE', import.meta.url), 'utf8') })
       this.emitFile({
         type: 'chunk',
