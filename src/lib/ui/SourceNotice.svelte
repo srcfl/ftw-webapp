@@ -9,19 +9,24 @@
       loadFailed = true
     }
   }
+  const revision = /^[0-9a-f]{7,40}$/.test(__APP_BUILD__) ? __APP_BUILD__ : null
+  const base = 'https://github.com/srcfl/ftw-webapp'
 </script>
 
 <details class="source-notice" ontoggle={loadTexts}>
-  <summary>Licenses</summary>
-  <p>© 2026 Sourceful Labs AB. Official builds may be used under the Sourceful FTW Client License.
-    Third-party code keeps its own licenses.</p>
-  <a href="https://github.com/srcfl/ftw-webapp-source-archive" target="_blank" rel="noreferrer">Earlier open-source versions</a>
+  <summary>Source &amp; licenses</summary>
+  <p>© 2026 Sourceful Labs AB and contributors. AGPLv3 with the Energyplan
+    combination permission. You may copy, modify and redistribute this app
+    under its license. No warranty to the extent permitted by law.</p>
+  <a href={revision ? `${base}/tree/${revision}` : base} target="_blank" rel="noreferrer">
+    {revision ? 'Source code of this version' : 'Source code on GitHub'}
+  </a>
   {#if texts}
-    <details><summary>Client license</summary><pre>{texts.licenseText}</pre></details>
+    <details><summary>License</summary><pre>{texts.licenseText}</pre></details>
     <details><summary>Third-party licenses</summary><pre>{texts.thirdParty}</pre></details>
     <details><summary>Earlier licenses and notices</summary><pre>{texts.notices}</pre></details>
   {:else if loadFailed}
-    <p>License text could not load. <a href="/licenses/ftw-client-1.0.txt">Read the client license</a>.</p>
+    <p>License text could not load. <a href="/licenses/LICENSE.txt">Read the license</a>.</p>
   {:else}
     <p>Loading license text…</p>
   {/if}
