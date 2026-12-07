@@ -105,9 +105,9 @@ drift checks, the bundle budget and the launch-bundle guards.
 The web app is AGPL-3.0-only with the Energyplan permission in
 [LICENSE](LICENSE) (Fredrik and the team, 7 December 2026). `contract/`
 stays Apache-2.0 and public in Core. Keep third-party notices. Outside
-contributors sign CLA.md once, with the comment it gives, so Sourceful can
-also offer the app on other terms. No check does this: look for the comment
-before an outside PR is merged. About FTW links the source of the build's
+contributions come under the repository's license, with no CLA (Fredrik,
+7 December 2026), so Sourceful can offer other terms only for its own code.
+About FTW links the source of the build's
 exact commit. CI runs on the office Mac mini only while this repo is
 private; public, it runs on GitHub's machines, since PRs from forks must
 never reach the Mac mini.
