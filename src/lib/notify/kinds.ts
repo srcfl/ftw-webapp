@@ -34,7 +34,7 @@ export type PushKind = (typeof KINDS)[number]
 /**
  * The kinds the box's rules document governs. box.unreachable is not among
  * them and cannot be: the box cannot gate a message about its own absence —
- * the relay holds that one, and it follows the subscription itself. Turning
+ * FTW Cloud holds that one, and it follows the subscription itself. Turning
  * notifications off is what turns it off.
  */
 export const RULE_KINDS = KINDS.filter((k) => k !== 'box.unreachable')

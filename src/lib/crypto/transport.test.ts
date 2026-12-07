@@ -197,7 +197,7 @@ describe('exhaustion and close', () => {
 })
 
 describe('a passive observer learns only that a frame went by', () => {
-  // The relay sees every byte. What it must not be able to do is tell a house
+  // FTW Cloud sees every byte. What it must not be able to do is tell a house
   // at full tilt from a house asleep. Padding makes the lengths equal; this is
   // the other half of the claim — that nothing else in the bytes separates
   // them either.

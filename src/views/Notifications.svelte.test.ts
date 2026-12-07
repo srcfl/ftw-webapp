@@ -237,7 +237,7 @@ describe('the notifications section', () => {
       [...document.querySelectorAll('section')].find((g) => g.querySelector('h2')?.textContent === title)
     expect(group('The car')?.textContent).toContain('When the car is plugged in')
     expect(group('The box and its devices')?.textContent).toContain('If a device goes quiet')
-    // The relay's own, always on while this phone is subscribed.
+    // FTW Cloud's own, always on while this phone is subscribed.
     expect(group('The box and its devices')?.textContent).toContain('If your box goes out of reach')
     expect(group('Access')?.textContent).toContain('When FTW Cloud is turned on')
     expect(text()).toContain('Notifications from your box')

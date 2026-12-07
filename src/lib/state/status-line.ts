@@ -51,7 +51,7 @@ export type Reach =
   | 'cantReach'
   /** The phone itself has no network. */
   | 'offline'
-  /** The relay serves as many phones as it can for this home. */
+  /** FTW Cloud serves as many phones as it can for this home. */
   | 'busy'
   | 'starting'
   | 'ended'
@@ -246,15 +246,15 @@ export interface PhoneView {
  *  reach the box, as the iPhone's band does after 20 s. */
 export const REACHING_FOR_MS = 20_000
 
-const CONNECTED: ReadonlySet<CarrierState> = new Set(['relay', 'webrtc', 'tunnel', 'cloud'])
+const CONNECTED: ReadonlySet<CarrierState> = new Set(['webrtc', 'tunnel', 'cloud'])
 
 /** The band's tone: live, connected but stale, still reaching, turned
- *  away by a full relay, or lost. */
+ *  away because the home is full, or lost. */
 export function freshnessTone(site: SiteView, noCarrier: boolean): 'live' | 'stale' | 'reaching' | 'busy' | 'lost' {
   const phase = site.session.phase
   if (CONNECTED.has(site.carrier)) return site.srcState === 'live' ? 'live' : 'stale'
   const reaching = !noCarrier && ['idle', 'handshaking', 'subscribing', 'failed', 'booting'].includes(phase)
-  // The relay serves as many phones for this home as it can. Said for as
+  // FTW Cloud serves as many phones for this home as it can. Said for as
   // long as it lasts, since waiting longer does not make it a fault.
   if (reaching && site.session.busy) return 'busy'
   const longWait = reaching && phase !== 'booting' && site.connectionWaitMs >= REACHING_FOR_MS

@@ -426,7 +426,7 @@ export class SiteStore {
    * The session claims its carrier the moment the socket opens, which is
    * before hello has been answered and long before a reading has arrived. A
    * phone launching from cache would then show a two-hour-old house under
-   * "Live via encrypted relay", with the age suppressed because the band
+   * "Live, encrypted via FTW Cloud", with the age suppressed because the band
    * hides it while live. That is the one thing this app must never do, and
    * an open socket is not evidence of anything: the box may be booting, wedged
    * or refusing this device.

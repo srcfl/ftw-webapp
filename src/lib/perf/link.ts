@@ -6,20 +6,12 @@
  */
 
 export interface LinkCounters {
-  relayTxFrames: number
-  relayTxBytes: number
-  relayRxFrames: number
-  relayRxBytes: number
   noiseAcceptedFrames: number
   noiseForeignFrames: number
   noiseForeignBytes: number
 }
 
 const counters: LinkCounters = {
-  relayTxFrames: 0,
-  relayTxBytes: 0,
-  relayRxFrames: 0,
-  relayRxBytes: 0,
   noiseAcceptedFrames: 0,
   noiseForeignFrames: 0,
   noiseForeignBytes: 0,
@@ -45,7 +37,6 @@ export function markLinkPhase(
     | 'app-open'
     | 'keys-ready'
     | 'connect-start'
-    | 'relay-ready'
     | 'noise-open'
     | 'hello-ok'
     | 'snapshot'

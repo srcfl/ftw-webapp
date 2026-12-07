@@ -23,8 +23,8 @@ Preserve expert access and migrate stored settings when simplifying.
 
 Authorized agents are clients of the same Core authority. Support structured
 analysis and intent/result access as the shared contract evolves. Cloud MCP
-is a target: assess reuse of the encrypted session and relay without granting
-the relay plaintext access or bypassing Core validation.
+is a target: assess reuse of the encrypted session and FTW Cloud's tunnel
+without granting FTW Cloud plaintext access or bypassing Core validation.
 
 ## The product principle
 
@@ -64,8 +64,8 @@ These exist because breaking one of them breaks a promise made to users.
 - **Never fake live.** Every reading carries its age. If the box is
   unreachable, the app shows the last value with its timestamp — never a
   stale number styled as current.
-- **Freshness is two fields, never one.** `carrier` (webrtc, relay, cache,
-  none — from the registry) and
+- **Freshness is two fields, never one.** `carrier` (webrtc, tunnel, cloud,
+  cache, none — from the registry) and
   `srcState` (live, lagging, stale, down, never) are orthogonal. Collapsing
   them into a single enum cannot express "connected, but the inverter went
   quiet 40 seconds ago", which is the case users most need to see.
@@ -75,9 +75,9 @@ These exist because breaking one of them breaks a promise made to users.
   silently.
 - **Positive watts flow into the site, negative out.** FTW's convention. The
   UI never shows a raw minus sign — it says "drawing" or "exporting".
-- **Lane 0 frames are byte-identical in length and constant in cadence.**
+- **Lane 0 frames are byte-identical in length.**
   Padding is not decoration. A variable-length 1 Hz power stream leaks the
-  household's load pattern to the relay operator through perfect encryption.
+  household's load pattern to whoever carries it through perfect encryption.
   A test enforces this.
 - **Local storage is a cache, never the original.** Browsers evict it. The
   box holds the record.

@@ -24,30 +24,30 @@ describe('the footer', () => {
    * footer names the device and gives this node's age only when the title
    * does not already give one. A clock time, never a count of seconds. */
   it('names the device and gives the age only when this node alone is not live', () => {
-    const live: NodeFreshness = { carrier: 'relay', srcState: 'live', ageMs: 400, sourceName: 'sungrow' }
+    const live: NodeFreshness = { carrier: 'tunnel', srcState: 'live', ageMs: 400, sourceName: 'sungrow' }
     const opts = { periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, clock: utc }
-    expect(nodeFooter('battery', live, opts)).toBe('VIA RELAY · SUNGROW · READS EVERY 1 S')
-    expect(nodeFooter('home', live, opts)).toBe('VIA RELAY · CALCULATED · READS EVERY 1 S')
+    expect(nodeFooter('battery', live, opts)).toBe('ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S')
+    expect(nodeFooter('home', live, opts)).toBe('ENCRYPTED VIA FTW CLOUD · CALCULATED · READS EVERY 1 S')
     // 13:53:20 less five minutes, while the rest of the home is live.
-    const old: NodeFreshness = { carrier: 'relay', srcState: 'stale', ageMs: 300_000, sourceName: 'sungrow' }
+    const old: NodeFreshness = { carrier: 'tunnel', srcState: 'stale', ageMs: 300_000, sourceName: 'sungrow' }
     const alone = nodeFooter('battery', old, opts)
-    expect(alone).toBe('○ AS OF 13:48 · VIA RELAY · SUNGROW')
+    expect(alone).toBe('○ AS OF 13:48 · ENCRYPTED VIA FTW CLOUD · SUNGROW')
     expect(alone).not.toMatch(/ s\b|●/)
     // The whole home quiet: the title says so, the footer does not.
     expect(nodeFooter('battery', { ...old, carrier: 'cache' }, { ...opts, periodMs: null, titleSaysAge: true })).toBe('SAVED ON THIS PHONE · SUNGROW')
-    const never: NodeFreshness = { carrier: 'relay', srcState: 'never', ageMs: null, sourceName: null }
-    expect(nodeFooter('solar', never, { ...opts, periodMs: null, nowMs: 0 })).toBe('○ NO READING YET · VIA RELAY')
+    const never: NodeFreshness = { carrier: 'tunnel', srcState: 'never', ageMs: null, sourceName: null }
+    expect(nodeFooter('solar', never, { ...opts, periodMs: null, nowMs: 0 })).toBe('○ NO READING YET · ENCRYPTED VIA FTW CLOUD')
   })
 
   it('changes only its first word when the path changes', () => {
-    const f: NodeFreshness = { carrier: 'relay', srcState: 'live', ageMs: 400, sourceName: 'sungrow_sh10' }
+    const f: NodeFreshness = { carrier: 'tunnel', srcState: 'live', ageMs: 400, sourceName: 'sungrow_sh10' }
     const footer = (carrier: NodeFreshness['carrier'], periodMs: number | null) =>
       nodeFooter('battery', { ...f, carrier }, { periodMs, titleSaysAge: false, nowMs: 0, clock: utc })
-    const relay = footer('relay', 1_000)
+    const tunnel = footer('tunnel', 1_000)
     const cloud = footer('cloud', 1_000)
-    expect(relay).toBe('VIA RELAY · SUNGROW SH10 · READS EVERY 1 S')
+    expect(tunnel).toBe('ENCRYPTED VIA FTW CLOUD · SUNGROW SH10 · READS EVERY 1 S')
     expect(cloud).toBe('VIA FTW CLOUD · SUNGROW SH10 · READS EVERY 1 S')
-    expect(relay.split('·').slice(1)).toEqual(cloud.split('·').slice(1))
+    expect(tunnel.split('·').slice(1)).toEqual(cloud.split('·').slice(1))
     expect(footer('tunnel', 5_200)).toBe('ENCRYPTED VIA FTW CLOUD · SUNGROW SH10 · READS EVERY 5 S')
     // Off the disk the title gives the age, and no cadence is worth naming.
     expect(nodeFooter('battery', { ...f, carrier: 'cache' }, { periodMs: 1_000, titleSaysAge: true, nowMs: 0, clock: utc }))
@@ -71,14 +71,14 @@ describe('a node’s freshness', () => {
   }
 
   it('reads its own source, and the home’s when the box computes the field', () => {
-    const base = { session, carrier: 'relay' as const, streamQuietMs: 0, shelfMs: null, fallback: 'lagging' as const }
-    expect(nodeFreshness({ ...base, fid: 2 })).toEqual({ carrier: 'relay', srcState: 'live', ageMs: 1_000, sourceName: 'sungrow' })
+    const base = { session, carrier: 'tunnel' as const, streamQuietMs: 0, shelfMs: null, fallback: 'lagging' as const }
+    expect(nodeFreshness({ ...base, fid: 2 })).toEqual({ carrier: 'tunnel', srcState: 'live', ageMs: 1_000, sourceName: 'sungrow' })
     expect(nodeFreshness({ ...base, fid: 3 }).srcState).toBe('lagging')
     expect(nodeFreshness({ ...base, fid: 9 }).srcState).toBe('never')
   })
 
   it('is never live off the disk or once the stream goes quiet', () => {
-    const base = { session, fid: 2, carrier: 'relay' as const, fallback: 'live' as const }
+    const base = { session, fid: 2, carrier: 'tunnel' as const, fallback: 'live' as const }
     const quiet = nodeFreshness({ ...base, streamQuietMs: 4_000, shelfMs: null })
     expect([quiet.srcState, quiet.ageMs]).toEqual(['lagging', 5_000])
     const shelf = nodeFreshness({ ...base, carrier: 'cache', streamQuietMs: 0, shelfMs: 60_000 })

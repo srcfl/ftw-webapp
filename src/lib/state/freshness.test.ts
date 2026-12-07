@@ -100,7 +100,7 @@ function helloOk(): HelloOk {
 
 /** Answers a hello with a hello_ok and a sub with one snapshot. */
 class RealBoxCarrier extends CarrierBase implements Carrier {
-  readonly kind = 'relay' as const
+  readonly kind = 'tunnel' as const
   readonly rttMs = 40
 
   #status: CarrierStatus = { phase: 'open', sinceMs: Date.now() }
@@ -223,7 +223,7 @@ describe('freshness on a box the app was not compiled against', () => {
     site.destroy()
   })
 
-  it('does not claim the relay for readings that came off the disk', async () => {
+  it('does not claim a carrier for readings that came off the disk', async () => {
     // The launch every returning user makes: cache paints, the socket opens,
     // and hello is still unanswered. The session claims its carrier the
     // moment the socket opens, so the band read "Live via encrypted relay"
@@ -245,9 +245,9 @@ describe('freshness on a box the app was not compiled against', () => {
     expect(site.carrier, 'nothing was cached, so the rest proves nothing').toBe('cache')
 
     // A carrier that opens and then says nothing at all: a box mid-boot, a
-    // wedged relay, a revoked device.
+    // wedged tunnel, a revoked device.
     const silent = new (class extends CarrierBase implements Carrier {
-      readonly kind = 'relay' as const
+      readonly kind = 'tunnel' as const
       readonly rttMs = 40
       get status(): CarrierStatus {
         return { phase: 'open', sinceMs: Date.now() }
@@ -262,9 +262,9 @@ describe('freshness on a box the app was not compiled against', () => {
     await settle()
 
     expect(site.session.carrier, 'the session does claim the socket, which is the trap').toBe(
-      'relay'
+      'tunnel'
     )
-    expect(site.carrier, 'the band was told the readings came over the relay').not.toBe('relay')
+    expect(site.carrier, 'the band was told the readings came through the tunnel').not.toBe('tunnel')
     expect(site.srcState, 'a box that has said nothing was reported live').not.toBe('live')
 
     site.destroy()
@@ -292,7 +292,7 @@ describe('freshness on a box the app was not compiled against', () => {
 
     // A box that answers hello and then says nothing at all.
     const halfway = new (class extends CarrierBase implements Carrier {
-      readonly kind = 'relay' as const
+      readonly kind = 'tunnel' as const
       readonly rttMs = 40
       get status(): CarrierStatus {
         return { phase: 'open', sinceMs: Date.now() }
@@ -318,7 +318,7 @@ describe('freshness on a box the app was not compiled against', () => {
     expect(back.session.phase, 'the handshake did not land, so nothing is under test').not.toBe(
       'idle'
     )
-    expect(back.carrier, 'an answered hello was taken for a delivered reading').not.toBe('relay')
+    expect(back.carrier, 'an answered hello was taken for a delivered reading').not.toBe('tunnel')
     expect(back.srcState, 'a box that has sent no reading was reported live').not.toBe('live')
 
     back.destroy()
@@ -371,7 +371,7 @@ describe('freshness on a box the app was not compiled against', () => {
     site.destroy()
   })
 
-  it('does not reclaim the relay during reconnect until a new snapshot arrives', async () => {
+  it('does not reclaim the tunnel during reconnect until a new snapshot arrives', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(Date.UTC(2026, 6, 15, 12))
 
@@ -383,7 +383,7 @@ describe('freshness on a box the app was not compiled against', () => {
     for (let i = 0; i < 100 && site.session.phase !== 'streaming'; i++) {
       await vi.advanceTimersByTimeAsync(20)
     }
-    expect(site.carrier).toBe('relay')
+    expect(site.carrier).toBe('tunnel')
 
     carrier.drop('wire died')
     expect(site.carrier).toBe('none')
@@ -396,7 +396,7 @@ describe('freshness on a box the app was not compiled against', () => {
     for (let i = 0; i < 100 && site.session.phase !== 'streaming'; i++) {
       await vi.advanceTimersByTimeAsync(20)
     }
-    expect(site.carrier).toBe('relay')
+    expect(site.carrier).toBe('tunnel')
 
     site.destroy()
     vi.useRealTimers()

@@ -46,8 +46,8 @@ describe('frame round trip', () => {
 
 describe('padding is constant regardless of content', () => {
   // This is the product claim, not a formatting detail. A 1 Hz stream whose
-  // frame size tracks what changed leaks the household's load pattern to the
-  // relay operator through otherwise perfect encryption.
+  // frame size tracks what changed leaks the household's load pattern to
+  // whoever carries it through otherwise perfect encryption.
   it('emits identical byte lengths for wildly different payloads', () => {
     const payloads = [
       { t: 'tick' },

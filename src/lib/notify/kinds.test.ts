@@ -10,7 +10,7 @@ describe('kindGroup', () => {
     expect(kindGroup('control.not_following')).toBe('home')
     expect(kindGroup('owner.added')).toBe('access')
     expect(kindGroup('cloud.granted')).toBe('access')
-    // The relay's own: no switch, but it is about the box.
+    // FTW Cloud's own: no switch, but it is about the box.
     expect(kindGroup('box.unreachable')).toBe('home')
   })
 

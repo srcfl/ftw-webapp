@@ -149,9 +149,9 @@ export interface DeltaMsg {
 /**
  * Nothing changed.
  *
- * Sent anyway, on the same cadence and in the same bucket. Silence would be
- * information: it would tell the relay operator that nothing happened in the
- * house at that second.
+ * Sent anyway, in the same bucket. It is the beat that goes when nothing has
+ * moved for the subscribed period, so the phone can tell a quiet house from
+ * a lost session.
  */
 export interface Tick {
   seq: number

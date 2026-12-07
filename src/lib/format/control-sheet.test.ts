@@ -31,7 +31,8 @@ describe('how the readings reach this phone', () => {
   it('names the carrier one tap away', () => {
     expect(readingsWords({ ...at, carrier: 'tunnel', srcState: 'live' })).toBe('Live, encrypted via FTW Cloud')
     expect(readingsWords({ ...at, carrier: 'tunnel', srcState: 'lagging' })).toBe('Encrypted via FTW Cloud · readings')
-    expect(readingsWords({ ...at, carrier: 'relay', srcState: 'down' })).toBe('Encrypted relay connected · a device stopped responding')
+    expect(readingsWords({ ...at, carrier: 'tunnel', srcState: 'down' })).toBe('Encrypted via FTW Cloud · a device stopped responding')
+    expect(readingsWords({ ...at, carrier: 'webrtc', srcState: 'live' })).toBe('Live at home')
   })
 
   it('says it is reaching while it is, and when the wait ran out, the last reading', () => {
@@ -43,11 +44,11 @@ describe('how the readings reach this phone', () => {
     expect(readingsWords({ ...cached, phase: 'booting' })).toBe('Your box is starting')
   })
 
-  it('says FTW is busy while a full relay turns this phone away, however long', () => {
+  it('says FTW is busy while a full home turns this phone away, however long', () => {
     const turnedAway = { ...at, carrier: 'none' as const, srcState: 'stale' as const, phase: 'failed' as const, busy: true }
     expect(readingsWords({ ...turnedAway, waitMs: 3_000 })).toBe('FTW is busy')
     expect(readingsWords({ ...turnedAway, waitMs: 60_000 })).toBe('FTW is busy')
-    expect(readingsWords({ ...turnedAway, carrier: 'relay', srcState: 'live' })).toBe('Live via encrypted relay')
+    expect(readingsWords({ ...turnedAway, carrier: 'tunnel', srcState: 'live' })).toBe('Live, encrypted via FTW Cloud')
   })
 })
 

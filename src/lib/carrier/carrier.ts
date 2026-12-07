@@ -24,9 +24,9 @@ export type CarrierStatus =
   | { phase: 'open'; sinceMs: number }
   | { phase: 'closed'; reason: string; retryable: boolean }
 
-/** Why a carrier closed when it turned this phone away because the home
- *  already has as many phones watching as it serves: the relay's 4429. */
-export const BUSY_REASON = 'relay is busy'
+/** Why a carrier closed when FTW Cloud turned this phone away because the
+ *  home already has as many phones watching as it serves: close 4429. */
+export const BUSY_REASON = 'home is full'
 
 export interface Carrier {
   readonly kind: CarrierState

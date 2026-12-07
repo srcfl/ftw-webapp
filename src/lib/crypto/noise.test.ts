@@ -170,9 +170,9 @@ describe('handshake', () => {
   })
 })
 
-describe('a relay cannot present itself as a box', () => {
+describe('a carrier cannot present itself as a box', () => {
   // The whole reason the pattern is IK. The app pinned the box static key off
-  // the QR code, so a relay standing in the middle has no key that satisfies
+  // the QR code, so a carrier standing in the middle has no key that satisfies
   // the first decryption.
   it('fails when the app pinned somebody else static key', async () => {
     const { app, box } = pair()
@@ -237,9 +237,9 @@ describe('a relay cannot present itself as a box', () => {
 })
 
 describe('a stray frame cannot poison a waiting handshake', () => {
-  // The relay broadcasts every uplink frame to all streams in a room, and
-  // message 2 is exactly 48 bytes — two phones connecting at once read each
-  // other's replies. A reply that fails to authenticate must leave the
+  // A carrier may hand one phone another's reply (the retired relay sent
+  // every frame to all streams in a room), and message 2 is exactly 48
+  // bytes. A reply that fails to authenticate must leave the
   // handshake exactly as it was, or the genuine reply can never open it.
   it('completes on the genuine message 2 after rejecting somebody else’s', async () => {
     const { app, box } = pair()

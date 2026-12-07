@@ -33,7 +33,7 @@ export interface NoiseBoxOptions {
 /**
  * Wraps a SimBox in a Noise responder.
  *
- * One session at a time, which matches the relay: a room holds one box.
+ * One session at a time.
  */
 export class NoiseBox {
   #box: SimBox
@@ -71,8 +71,8 @@ export class NoiseBox {
   receive(bytes: Uint8Array): void {
     if (this.#transport) {
       const frame = this.#transport.decrypt(bytes)
-      // Junk on the wire is dropped, never fatal — anyone can write to a relay
-      // socket, and tearing down here would hand them a free denial of service.
+      // Junk on the wire is dropped, never fatal — anyone who can write to the
+      // socket could otherwise end it, and tearing down here would hand them a free denial of service.
       if (frame) this.#box.receive(frame)
       return
     }

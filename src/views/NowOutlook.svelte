@@ -151,7 +151,7 @@
   // the last plan known, dated and grey. A reconnect still under way is not
   // out of reach.
   const away = $derived(
-    !(site.carrier === 'relay' || site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
+    !(site.carrier === 'webrtc' || site.carrier === 'tunnel') && !REACHING.has(site.session.phase),
   )
 
   const moment = $derived.by(() => {

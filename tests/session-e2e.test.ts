@@ -48,7 +48,7 @@ describe('session end to end', () => {
 
     expect(session.state.phase).toBe('streaming')
     expect(session.state.box?.id).toBe('sim-0001')
-    expect(session.state.carrier).toBe('relay')
+    expect(session.state.carrier).toBe('tunnel')
     expect(session.state.caps.has('der.battery')).toBe(true)
 
     // Frozen field ids 1-9. See contract/registry.yaml.
@@ -152,8 +152,8 @@ describe('session end to end', () => {
 
   it('keeps the cadence when nothing changes, without inventing a reading', async () => {
     // The clock is pinned rather than advanced, so every sample is identical
-    // and the box has genuinely nothing to report. Silence would itself be a
-    // signal to the relay operator, so it must still send a frame.
+    // and the box has genuinely nothing to report. It must still send a
+    // frame, or the phone cannot tell a quiet house from a lost session.
     const box = new SimBox({ now: () => FIXED_NOW })
     const frames: string[] = []
     box.onFrame((bytes) => {
@@ -192,7 +192,7 @@ describe('freshness is two facts, not one', () => {
 
     // This is the case a single enum cannot express: frames are arriving
     // fine, and the inverter is not.
-    expect(session.state.carrier).toBe('relay')
+    expect(session.state.carrier).toBe('tunnel')
     expect(session.state.phase).toBe('streaming')
     expect(session.worstSourceState(['inverter.sungrow'])).toBe('stale')
     expect(session.worstSourceState(['meter.p1'])).toBe('live')
@@ -496,7 +496,7 @@ describe('a carrier that goes away settles everything waiting on it', () => {
 
     // Re-handshaked over the same carrier, and the box is answering again.
     expect(session.state.phase).toBe('streaming')
-    expect(session.state.carrier).toBe('relay')
+    expect(session.state.carrier).toBe('tunnel')
 
     const after = watch(session.plan())
     await settle()

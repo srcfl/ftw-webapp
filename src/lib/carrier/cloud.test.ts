@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { BUSY_REASON } from './carrier'
 import { CloudTunnelCarrier } from './cloud'
 import { NoiseCarrier } from './noise'
 import { Session } from '$lib/protocol/session'
@@ -21,7 +22,7 @@ function chain() {
   return { ...h, inner, carrier, session }
 }
 
-describe('the box session through FTW Cloud, without a relay', () => {
+describe('the box session through FTW Cloud', () => {
   it('pairs, streams and answers a command with the readable copy off', async () => {
     const h = chain()
     await settle()
@@ -82,7 +83,7 @@ describe('the box session through FTW Cloud, without a relay', () => {
     expect(h.errors).toEqual([])
   })
 
-  it('backs off a refused device and never dials a relay', async () => {
+  it('backs off a refused device without dialling again at once', async () => {
     const h = chain(); h.refuse(4403); await settle()
     expect(h.inner.status.phase).toBe('closed')
     expect(h.sockets).toHaveLength(1)
@@ -95,6 +96,24 @@ describe('the box session through FTW Cloud, without a relay', () => {
     vi.useFakeTimers(); await vi.advanceTimersByTimeAsync(300_000)
     expect(h.sockets).toHaveLength(1)
     expect(h.inner.status).toMatchObject({ phase: 'closed', retryable: false })
+  })
+
+  it('says the home is full when the service turns the phone away, and tries again', async () => {
+    const h = chain(); await settle()
+    vi.useFakeTimers()
+    h.sockets[0]!.end(4429)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.inner.status).toEqual({ phase: 'closed', reason: BUSY_REASON, retryable: true })
+    expect(h.session.state.busy).toBe(true)
+    // A redial the service has not yet answered leaves the phone busy.
+    h.silent(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(h.sockets).toHaveLength(2)
+    expect(h.session.state.busy).toBe(true)
+    h.silent(false)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(h.session.state.phase).toBe('streaming')
+    expect(h.session.state.busy).toBe(false)
   })
 
   it('bounds repeated tunnel endings and never replays an old box frame', async () => {

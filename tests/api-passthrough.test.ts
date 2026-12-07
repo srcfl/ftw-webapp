@@ -179,7 +179,7 @@ describe('what a route costs', () => {
     await settle()
 
     // On the LAN the browser had just loaded that document from this box. A
-    // phone on a relay, possibly a year behind it, has no such guarantee, so
+    // phone away from home, possibly a year behind it, has no such guarantee, so
     // every field it never heard of would be dropped.
     await expect(
       session.api({
@@ -566,7 +566,7 @@ describe('a request that cannot finish', () => {
  * the app's own rule and needs frames nobody would send on purpose.
  */
 class ManualCarrier extends CarrierBase implements Carrier {
-  readonly kind = 'relay' as const
+  readonly kind = 'tunnel' as const
   readonly rttMs = null
   readonly status: CarrierStatus = { phase: 'open', sinceMs: 0 }
   readonly sent: Envelope[] = []
@@ -716,7 +716,7 @@ describe('a body that did not all arrive', () => {
 /**
  * The deadline measures silence, not total time.
  *
- * A multi-megabyte answer is hundreds of chunks over a relay, and a deadline
+ * A multi-megabyte answer is hundreds of chunks through FTW Cloud, and a deadline
  * armed once at dispatch kills it mid-flow while the box keeps streaming into
  * an id nobody holds any more. What the deadline exists for is a wire that
  * has gone quiet — so every sign of life pushes it back, and only silence

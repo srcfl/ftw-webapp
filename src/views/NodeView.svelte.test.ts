@@ -72,7 +72,7 @@ describe('a node’s page', () => {
     // The level as a ring beside the figure.
     expect(text('.second')).toMatch(/^\d+%$/)
     expect(document.querySelector('.node')!.textContent).not.toMatch(/-\d/)
-    expect(text('.footer')).toMatch(/^VIA RELAY · SUNGROW BATTERY( · READS EVERY \d+ S)?$/)
+    expect(text('.footer')).toMatch(/^ENCRYPTED VIA FTW CLOUD · SUNGROW BATTERY( · READS EVERY \d+ S)?$/)
     site.destroy()
   })
 
@@ -149,7 +149,7 @@ describe('a node’s page', () => {
     expect(phases()).toBeNull()
     // The home has no device of its own: the box calculates it.
     expect(text('.second .fact')).toBe('calculated')
-    expect(text('.footer')).toMatch(/^VIA RELAY · CALCULATED/)
+    expect(text('.footer')).toMatch(/^ENCRYPTED VIA FTW CLOUD · CALCULATED/)
     site.destroy()
   })
 

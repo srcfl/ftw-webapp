@@ -59,7 +59,7 @@
   /** From contract/registry.yaml. */
   const CAP_HISTORY_5M = 'history.5m'
   const CAP_PRICE_SPOT = 'price.spot'
-  /** The longest silence the relay leaves between two frames. */
+  /** The longest silence between two frames while readings stream. */
   const SOURCE_GAP_MS = 3_500
 
   const FIELD: Record<DayNode, number> = {

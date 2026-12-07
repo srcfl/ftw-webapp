@@ -3,11 +3,11 @@
  * Wraps an inner carrier, now the FTW Cloud tunnel, and runs
  * the Noise IK handshake across it before a single application frame moves.
  * Everything above sees an ordinary Carrier; everything below sees opaque
- * bytes. That is the whole reason the relay can be blind without the session
+ * bytes. That is the whole reason FTW Cloud can be blind without the session
  * layer knowing which service carries it.
  *
  * The box's static key is pinned optically from the QR code at enrollment,
- * which is what IK needs and what stops the relay presenting itself as a box:
+ * which is what IK needs and what stops FTW Cloud presenting itself as a box:
  * it has no key that satisfies the first decryption.
  *
  * Nothing here is on the first-frame path. The handshake is two carrier round
@@ -37,8 +37,8 @@ export const FOREGROUND_HANDSHAKE_DEADLINE_MS = 3_000
  * The inner carrier redials a dead socket on its own, but it never re-emits
  * 'open' on one that stayed up — and a box rebooting through an update says
  * nothing while its socket stands. Without a retry here, one silent handshake
- * would leave the app closed until the epoch rotates. Full jitter, like the
- * relay's dial backoff, and capped so a revoked phone — deliberate silence,
+ * would leave the app closed until the socket drops. Full jitter, like the tunnel's dial
+ * backoff, and capped so a revoked phone — deliberate silence,
  * forever — costs one 48-byte message a minute at worst.
  */
 const HANDSHAKE_BACKOFF_BASE_MS = 3_000
@@ -257,9 +257,9 @@ export class NoiseCarrier extends CarrierBase implements Carrier {
     if (this.#awaitingReply) {
       // Only something the right shape is offered to the handshake.
       //
-      // The relay broadcasts the box's frames to every stream in the room, so
-      // a second phone in the same house starts its handshake into a running
-      // 1 Hz telemetry stream. Those frames are not message 2, and feeding
+      // A carrier may deliver frames meant for another phone (the retired
+      // relay broadcast the box's frames to every stream in its room), so a
+      // handshake can start into a running 1 Hz telemetry stream. Those frames are not message 2, and feeding
       // them to readMessage used to kill the carrier outright — a household
       // where the first phone works and the second never can. It also handed
       // anyone who can write to the socket a one-packet kill switch.
@@ -274,9 +274,8 @@ export class NoiseCarrier extends CarrierBase implements Carrier {
       addLinkCount('noiseAcceptedFrames')
       this.emitFrame(frame)
     } catch (err) {
-      // The relay broadcasts a box frame to every phone in its room. Auth,
-      // replay and shape failures are therefore routine routing misses, not
-      // application errors. Drop only the Noise errors an inbound byte string
+      // A frame meant for another phone is a routine routing miss, not an
+      // application error, and so are auth, replay and shape failures. Drop only the Noise errors an inbound byte string
       // can cause; a programming error still reaches CarrierBase's reporter.
       if (err instanceof NoiseError && FOREIGN_FRAME_ERRORS.has(err.code)) {
         addLinkCount('noiseForeignFrames')

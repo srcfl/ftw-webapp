@@ -13,8 +13,8 @@
  *
  * Padding is a privacy control, not alignment. A 1 Hz power stream whose
  * frame length varies with what happened in the house leaks the load
- * pattern — when people wake, cook, leave, come home — straight to the
- * relay operator, through otherwise perfect encryption. So lane 0 frames
+ * pattern — when people wake, cook, leave, come home — straight to whoever
+ * carries it, through otherwise perfect encryption. So lane 0 frames
  * are always exactly one bucket and never fragment, whether or not
  * anything changed.
  *
