@@ -11,7 +11,8 @@ structural, and [docs/protocol.md](docs/protocol.md) before touching the wire.
 
 Read [FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) and
 [roadmap](https://github.com/srcfl/ftw/blob/master/docs/roadmap.md). Fredrik owns the direction;
-Sourceful develops it. This is Sourceful’s private client development. Keep shared contracts public in Core.
+Sourceful develops it. External PRs are welcome, preferably based on issues.
+Keep shared contracts public in Core.
 Work is agentic first: state the problem, scope and reproducible results.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for code and Markdown proposals.
 
@@ -88,7 +89,7 @@ These exist because breaking one of them breaks a promise made to users.
 - **Never hand-write a name shared with the box.** Scopes, capabilities,
   error codes and field ids come from `contract/registry.yaml`. That file is
   the same file in [srcfl/ftw](https://github.com/srcfl/ftw), byte for byte —
-  edit Core first and copy its snapshots here in paired pull requests. The client compares its snapshot against public Core. Core never needs this private repository.
+  edit Core first and copy its snapshots here in paired pull requests. The client compares its snapshot against public Core. Core never needs this repository.
 
 ## Conventions
 
@@ -148,7 +149,13 @@ Code PRs include relevant tests and a changeset when required.
 
 ## Source and licenses
 
-Sourceful-owned client code uses LICENSE. Keep protocol contracts public
-in Core and copy its Apache-2.0 snapshots here. Retain third-party notices
-and the frozen source archive for earlier open releases. Do not publish
-source archives or sourcemaps for future proprietary builds.
+The web app is AGPL-3.0-only with the Energyplan permission in LICENSE
+(Fredrik and the team, 7 December 2026, back from the client license of 10
+November). Keep protocol contracts public in Core and copy its Apache-2.0
+snapshots here. Retain third-party notices. Outside contributors sign CLA.md
+once, with the comment it gives, so Sourceful can also offer the app on other
+terms. No check does this for you: look for the comment before an outside
+pull request is merged. About FTW links the source of
+the build's exact commit. CI runs on the office Mac mini only while this
+repository is private; once public it runs on GitHub's machines, since pull
+requests from forks must never reach the Mac mini.

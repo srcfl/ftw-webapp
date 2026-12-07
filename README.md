@@ -101,12 +101,14 @@ Runs type checks, tests and a production build. Green before every handoff.
 
 `contract/` contains Apache-2.0 snapshots of the public contracts in Core.
 Edit Core first, then copy its files here and into the native client in paired
-PRs. Client checks reject drift; Core needs no private client checkout.
+PRs. Client checks reject drift; Core needs no client checkout.
 Do not hand-write shared names.
 
 ## Licence
 
-Sourceful FTW Client License for future builds. Earlier open versions retain
-their licenses at https://github.com/srcfl/ftw-webapp-source-archive. See
+AGPL-3.0-only with the Energyplan combination permission. See
 [LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
-Earlier Apache-licensed versions retain their earlier grants.
+Contributors sign [CLA.md](CLA.md) once, with the comment it gives. Earlier
+versions retain their earlier grants. The names FTW and Sourceful and their
+logos are not part of the license: a fork that serves others uses its own name
+and icon.
