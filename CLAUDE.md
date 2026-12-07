@@ -150,11 +150,12 @@ Code PRs include relevant tests and a changeset when required.
 ## Source and licenses
 
 The web app is AGPL-3.0-only with the Energyplan permission in LICENSE
-(Fredrik, 5 December 2026, back from the client license of 10 November).
-Keep protocol contracts public in Core and copy its Apache-2.0 snapshots
-here. Retain third-party notices. Outside contributors sign CLA.md once, so
-Sourceful can also offer the app on other terms; the `CLA` status says
-whether a pull request's author has signed. About FTW links the source of
+(Fredrik and the team, 7 December 2026, back from the client license of 10
+November). Keep protocol contracts public in Core and copy its Apache-2.0
+snapshots here. Retain third-party notices. Outside contributors sign CLA.md
+once, with the comment it gives, so Sourceful can also offer the app on other
+terms. No check does this for you: look for the comment before an outside
+pull request is merged. About FTW links the source of
 the build's exact commit. CI runs on the office Mac mini only while this
 repository is private; once public it runs on GitHub's machines, since pull
 requests from forks must never reach the Mac mini.

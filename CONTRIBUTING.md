@@ -23,20 +23,28 @@ Sourceful reviews and maintains changes. A contribution grants no merge,
 release or deployment authority. Existing license rights and attribution
 remain unchanged. See [FTW's contribution guide](https://github.com/srcfl/ftw/blob/master/CONTRIBUTING.md).
 
+## Contributor License Agreement
+
+Before your first pull request is merged, read the
+[Contributor License Agreement](CLA.md) and sign it by posting this comment on
+the pull request:
+
+    I have read CLA.md and I sign it.
+
+That comment is your signature. You sign once, for this repository and the
+other Sourceful repositories that use the agreement, such as
+[`srcfl/ftw`](https://github.com/srcfl/ftw). You keep your copyright. The
+agreement also lets Sourceful offer the web app on other terms, for example to a
+partner, and Sourceful promises to keep your contribution available under an
+open source license. Sourceful's own staff need not sign.
+
+If you contributed before the agreement, post the same comment on one of your
+own pull requests here, merged or not. Your signature then covers those
+contributions too.
+
 ## License of contributions
 
 Contributions to this version use GNU AGPL v3 only with the Energyplan
 combination permission in [LICENSE](LICENSE), including that permission.
-
-Before your first pull request is merged, read and sign the
-[Contributor License Agreement](CLA.md) by posting this comment on it:
-
-    I have read CLA.md and I sign it.
-
-You sign once, for this repository and the native apps'. You keep your
-copyright. The agreement also lets Sourceful offer the web app on other
-terms, for example to a partner, and Sourceful promises to keep your
-contribution available under the open license. The `CLA` status on the pull
-request says whether it has your signature. Sourceful's own staff need none.
 
 Preserve third-party licenses and notices. See [LICENSING.md](LICENSING.md).

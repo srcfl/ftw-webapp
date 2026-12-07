@@ -62,8 +62,9 @@ changes those links to its own matching source.
 
 ## License history
 
-From 10 November to 5 December 2026 new builds used the Sourceful FTW
-Client License (licenses/PRIOR-CLIENT-LICENSE.txt). Sourceful held the
+From 10 November to 7 December 2026 new builds used the Sourceful FTW
+Client License (licenses/PRIOR-CLIENT-LICENSE.txt), apart from a few hours
+under the AGPL on 5 December. Sourceful held the
 rights to all code added in that time and offers it under the AGPL terms
 above as well; see NOTICE. The frozen archive
 https://github.com/srcfl/ftw-webapp-source-archive keeps the history up to
