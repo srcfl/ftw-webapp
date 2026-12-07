@@ -108,7 +108,6 @@ Do not hand-write shared names.
 
 AGPL-3.0-only with the Energyplan combination permission. See
 [LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
-Contributors sign [CLA.md](CLA.md) once, with the comment it gives. Earlier
-versions retain their earlier grants. The names FTW and Sourceful and their
+Earlier versions retain their earlier grants. The names FTW and Sourceful and their
 logos are not part of the license: a fork that serves others uses its own name
 and icon.

@@ -15,11 +15,10 @@ distribution or communicating over an API; the actual combination matters.
 These paragraphs explain the license; LICENSE contains the binding terms.
 
 Sourceful Labs AB may also offer the web app on other terms, for example to
-a partner who wants its own client without the AGPL's conditions. Sourceful
-holds the rights to its own code, and every outside contributor signs
-[CLA.md](CLA.md), which grants Sourceful those rights for their
-contributions too. In return Sourceful keeps every contribution it includes
-available under the open license. Such a contract must identify the software
+a partner who wants its own client without the AGPL's conditions. Those terms
+cover Sourceful's own code. An outside contribution comes under the license
+of the files it changes, and Sourceful offers it under that license alone.
+Such a contract must identify the software
 and rights covered. It does not replace third-party licenses or change
 earlier grants.
 
