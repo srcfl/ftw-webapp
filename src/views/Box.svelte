@@ -24,6 +24,7 @@
   import { boxFingerprint, pairedSites } from '$lib/identity/pairing'
   import { deviceIdOnBox, openVaultStore } from '$lib/identity/vault'
   import { BoxVersion, offerTarget } from '$lib/state/box-version.svelte'
+  import { assistantAccessAvailable } from '$lib/state/access.svelte'
   import { SettingsNav, settingsHash, type SettingsPage } from '$lib/state/settings-nav.svelte'
   import Group from '$lib/ui/Group.svelte'
   import Row from '$lib/ui/Row.svelte'
@@ -94,6 +95,7 @@
     })
   })
   const ready = $derived(version.run === null ? offerTarget(version.offer) : null)
+  const canManageAssistants = $derived(assistantAccessAvailable(site))
 
   let label = $state<string | null>(null)
   let fingerprint = $state<string | null>(null)
@@ -155,8 +157,10 @@
       <Restart {site} />
     </Group>
 
+    <HelpGroup {canManageAssistants} />
+
     <Group title="Access">
-      <Row icon="person-key" label="Phones" href={settingsHash('access')} />
+      <Row icon="person-key" label={canManageAssistants ? 'Assistants and phones' : 'Phones'} href={settingsHash('access')} />
     </Group>
 
     <Group>
@@ -164,8 +168,6 @@
     </Group>
 
     <ResearchShareGroup {site} />
-
-    <HelpGroup />
 
     <Group title="This phone">
       <Row label="Remove this phone" tone="alarm" href={settingsHash('remove')} />
@@ -207,7 +209,7 @@
     {:else if nav.page === 'remove'}
       <RemovePhone {leave} {stuck} {deviceId} {pairedAtMs} />
     {:else if nav.page === 'about'}
-      <About />
+      <About {canManageAssistants} />
     {/if}
   {/if}
 </section>

@@ -1,5 +1,5 @@
 /* Help: the owner's own assistant first, then the community on Discord, as
- * the iPhone has it. Both go to ftw.energy, never to an invite: the site's
+ * the iPhone has it. The guide is the fallback to in-app Access; Discord uses ftw.energy: the site's
  * /discord redirects to the current one. */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,7 +18,13 @@ describe('Help', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual([ASSISTANT_URL, DISCORD_URL])
     expect(ASSISTANT_URL).toBe('https://ftw.energy/start#assistant')
     expect(DISCORD_URL).toBe('https://ftw.energy/discord')
-    expect(document.body.textContent).toContain('An assistant you let in can read your box.')
+    expect(document.body.textContent).toContain('You choose what the assistant can see.')
+  })
+
+  it('leads an owner to Access and keeps community help separate', () => {
+    render(HelpGroup, { props: { canManageAssistants: true } })
+    expect(screen.getByTestId('help-assistant').getAttribute('href')).toBe('#/settings/access')
+    expect(screen.getByTestId('help-discord').getAttribute('href')).toBe(DISCORD_URL)
   })
 
   it('stands in About FTW too, before privacy', () => {

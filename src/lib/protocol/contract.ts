@@ -128,3 +128,6 @@ export const CAP_DER_CAR = 'der.car'
 
 /** The box's own API over the session. Absent hides every view that needs it. */
 export const CAP_API_PASSTHROUGH = 'api.passthrough'
+
+/** The box accepts assistant access grants. */
+export const CAP_ACCESS_AGENTS = 'access.agents'

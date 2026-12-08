@@ -25,6 +25,8 @@
   // build inlines it into the script, so it shows offline too.
   import icon from '$lib/ui/ftw-icon-small.svg'
 
+  let { canManageAssistants = false }: { canManageAssistants?: boolean } = $props()
+
   const builtOn = new Intl.DateTimeFormat(undefined, {
     day: 'numeric',
     month: 'long',
@@ -85,7 +87,7 @@
     {/snippet}
   </Group>
 
-  <HelpGroup />
+  <HelpGroup {canManageAssistants} />
 
   <Group title="Privacy and support">
     <Row icon="hand" label="Privacy policy" href={PRIVACY_URL} />

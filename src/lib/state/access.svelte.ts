@@ -13,8 +13,13 @@
 
 import { callBox, BoxApiError } from './box-api'
 import { ROLE_OWNER, ROLE_VIEWER, type Role } from '$lib/protocol/messages'
-import { ROLE_LABELS } from '$lib/protocol/contract'
+import { CAP_ACCESS_AGENTS, ROLE_LABELS } from '$lib/protocol/contract'
 import type { SiteStore } from './site.svelte'
+
+/** Whether this box has told the app its owner can manage assistant access. */
+export function assistantAccessAvailable(site: SiteStore): boolean {
+  return site.heardFromBox && site.canConfigure && site.session.caps.has(CAP_ACCESS_AGENTS)
+}
 
 /** One phone on the box's list. */
 export interface Member {
