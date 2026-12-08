@@ -1,4 +1,5 @@
-/* Settings › sharing with research: on in one tap, off only after a confirm,
+/* Settings › sharing with research: on in one tap, the research id while
+ * sharing, off only after a confirm that says what happens to the days sent,
  * a partner-run site held off, and nothing for a viewer.
  *
  * Real Session, real SimBox, real loopback carrier. No passkey is stubbed:
@@ -26,6 +27,13 @@ function text(): string {
 function fact(): string | null | undefined {
   return document.querySelector('.footer p')?.textContent
 }
+
+/** The research id under the switch, as an owner would select it. */
+function shownId(): string | null | undefined {
+  return document.querySelector('.footer .id.selectable')?.textContent
+}
+
+const HEX32 = /^[0-9a-f]{32}$/
 
 function toggle(): HTMLInputElement {
   return document.querySelector('[data-testid="settings-research"] input')!
@@ -55,6 +63,7 @@ describe('sharing with research in Settings', () => {
     const link = [...document.querySelectorAll('a')].find((a) => /What goes/.test(a.textContent ?? ''))
     expect(link?.getAttribute('href')).toBe('https://ftw.energy/privacy#research')
     expect(toggle().checked, 'on before anyone said yes').toBe(false)
+    expect(text()).not.toMatch(/Research id/)
 
     toggle().click()
     await vi.advanceTimersByTimeAsync(500)
@@ -62,11 +71,46 @@ describe('sharing with research in Settings', () => {
     expect(box.api.research.answers).toEqual([{ sharing: true }])
     expect(toggle().checked).toBe(true)
     expect(fact()).toBe('On. 0 days sent.')
+    expect(shownId()).toMatch(HEX32)
+    expect(text()).toContain(`Research id ${shownId()}`)
   })
 
-  it('asks before it stops and deletes, and Cancel keeps sharing', async () => {
+  it('stops without deleting, and gives the id to email first', async () => {
     vi.useFakeTimers()
     const box = new SimBox({ now: () => Date.now() })
+    render(ResearchShareGroup, { props: { site: open(box) } })
+    await vi.advanceTimersByTimeAsync(500)
+    toggle().click()
+    await vi.advanceTimersByTimeAsync(500)
+    const id = shownId()!
+    expect(id).toMatch(HEX32)
+
+    toggle().click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(text()).toMatch(/Stop sharing\?/)
+    expect(text()).toContain(
+      `Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: ${id}. Note it first, because the box forgets it when you stop.`
+    )
+    // The id can be selected and copied where the confirm gives it.
+    expect(document.querySelector('.more.selectable')?.textContent).toContain(id)
+    expect(text()).not.toMatch(/delete everything/)
+    expect(buttonSaying(/^Stop and delete$/)).toBeUndefined()
+    expect(box.api.research.answers, 'off went before the confirm').toEqual([{ sharing: true }])
+
+    buttonSaying(/^Stop sharing$/)!.click()
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(box.api.research).toMatchObject({ sharing: false, answers: [{ sharing: true }, { sharing: false }] })
+    expect(toggle().checked).toBe(false)
+    expect(fact(), 'nothing is being deleted').toBe('Off.')
+    expect(text()).not.toMatch(/Research id/)
+    expect(text()).not.toMatch(/Stop sharing\?/)
+  })
+
+  it('on a box under the old promise, asks before it stops and deletes, and Cancel keeps sharing', async () => {
+    vi.useFakeTimers()
+    const box = new SimBox({ now: () => Date.now() })
+    box.api.researchStopDeletes = true
     const site = open(box)
     render(ResearchShareGroup, { props: { site } })
     await vi.advanceTimersByTimeAsync(500)
@@ -76,6 +120,7 @@ describe('sharing with research in Settings', () => {
     toggle().click()
     await vi.advanceTimersByTimeAsync(10)
     expect(text()).toMatch(/Stop sharing and delete everything this box has sent\?/)
+    expect(text(), 'the old promise needs no email').not.toMatch(/support@/)
     expect(box.api.research.answers, 'off went before the confirm').toEqual([{ sharing: true }])
     // The switch waits off while the box streams on underneath.
     for (let i = 0; i < 3; i++) {
@@ -173,10 +218,10 @@ describe('sharing with research in Settings', () => {
 
     toggle().click()
     await vi.advanceTimersByTimeAsync(10)
-    buttonSaying(/^Stop and delete$/)!.click()
+    buttonSaying(/^Stop sharing$/)!.click()
     await vi.advanceTimersByTimeAsync(500)
     expect(box.api.research.sharing).toBe(false)
-    expect(fact()).toBe('Off. Deleting what was sent…')
+    expect(fact()).toBe('Off. A partner controls this home.')
     expect(toggle().disabled, 'a partner site was turned back on').toBe(true)
   })
 
@@ -194,7 +239,7 @@ describe('sharing with research in Settings', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(toggle().checked).toBe(true)
-    expect(text()).not.toMatch(/Stop sharing and delete/)
+    expect(text()).not.toMatch(/Stop sharing\?/)
     expect(box.api.research.answers).toEqual([{ sharing: true }])
   })
 

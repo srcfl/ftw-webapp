@@ -16,8 +16,9 @@ const ABOUT = `FTW research uploads.
 
 FTW boxes whose owners said yes send one-day episodes of household load, solar,
 prices, forecasts and plans here. Each household sends under a pseudonymous id
-derived from a key only its box holds. Turning sharing off deletes everything
-stored under that id.
+derived from a key only its box holds. Turning sharing off stops the uploads;
+days already sent stay unless the owner asks for them to be deleted. Boxes that
+began sharing before 8 December 2026 still delete them when sharing stops.
 
 POST /v1    store episodes (gzip JSON, bearer key)
 DELETE /v1  delete every episode for the bearer key

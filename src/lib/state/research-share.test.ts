@@ -1,7 +1,7 @@
 /* Sharing with research: when the ask shows, when Settings shows the switch,
- * the one fact line, and what the app sends the box. Against the simulated
- * box where a round trip matters, and against a box that answers by hand
- * where the case is one a simulator does not have. */
+ * the one fact line, what the stop confirm says, and what the app sends the
+ * box. Against the simulated box where a round trip matters, and against a
+ * box that answers by hand where the case is one a simulator does not have. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
@@ -18,12 +18,24 @@ import {
   researchShare,
   rowShown,
   factLine,
+  stopConfirm,
   type ResearchShare,
 } from './research-share.svelte'
 import { SiteStore } from './site.svelte'
 
+const ID = '0f3c9a2b7d1e4f6a8b5c3d2e1f0a9b8c'
+
 function share(over: Partial<ResearchShare> = {}): ResearchShare {
-  return { sharing: false, allowed: true, asked: false, sentDays: 0, deletesPending: 0, ...over }
+  return {
+    sharing: false,
+    allowed: true,
+    asked: false,
+    sentDays: 0,
+    deletesPending: 0,
+    stopDeletes: false,
+    researchId: null,
+    ...over,
+  }
 }
 
 describe('the ask', () => {
@@ -77,13 +89,22 @@ describe("the box's answer", () => {
         sharing: true,
         allowed: true,
         asked: true,
-        research_id: 'abc',
+        research_id: ID,
         endpoint: 'https://research.ftw.energy',
         sent_episodes: 12,
         backfill_done: false,
         deletes_pending: 2,
+        stop_deletes: false,
       })
-    ).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 12, deletesPending: 2 })
+    ).toEqual({
+      sharing: true,
+      allowed: true,
+      asked: true,
+      sentDays: 12,
+      deletesPending: 2,
+      stopDeletes: false,
+      researchId: ID,
+    })
   })
 
   it('takes a missing asked as not knowing, and a bad count as none', () => {
@@ -93,7 +114,26 @@ describe("the box's answer", () => {
       asked: null,
       sentDays: 0,
       deletesPending: 0,
+      stopDeletes: true,
+      researchId: null,
     })
+  })
+
+  it('takes a box that does not say what stopping does as one that deletes', () => {
+    const base = { sharing: true, allowed: true }
+    expect(readShare(base)?.stopDeletes, 'a box from before the field').toBe(true)
+    expect(readShare({ ...base, stop_deletes: 'no' })?.stopDeletes).toBe(true)
+    expect(readShare({ ...base, stop_deletes: null })?.stopDeletes).toBe(true)
+    expect(readShare({ ...base, stop_deletes: true })?.stopDeletes).toBe(true)
+    expect(readShare({ ...base, stop_deletes: false })?.stopDeletes).toBe(false)
+  })
+
+  it('keeps only an id of 32 hex digits', () => {
+    const base = { sharing: true, allowed: true }
+    expect(readShare({ ...base, research_id: ID })?.researchId).toBe(ID)
+    for (const bad of ['abc', ID.slice(1), ID + '0', ID.toUpperCase(), 'g'.repeat(32), ` ${ID}`, 42, null]) {
+      expect(readShare({ ...base, research_id: bad })?.researchId, String(bad)).toBeNull()
+    }
   })
 
   it('refuses what is not that answer', () => {
@@ -101,6 +141,32 @@ describe("the box's answer", () => {
     expect(readShare('on')).toBeNull()
     expect(readShare({ sharing: 'yes', allowed: true })).toBeNull()
     expect(readShare({ sharing: true })).toBeNull()
+  })
+})
+
+describe('the stop confirm', () => {
+  it('keeps the old words on a box that deletes what it sent', () => {
+    expect(stopConfirm(share({ sharing: true, stopDeletes: true, researchId: ID }))).toEqual({
+      title: 'Stop sharing and delete everything this box has sent?',
+      message: null,
+      button: 'Stop and delete',
+    })
+  })
+
+  it('says the days stay and gives the id to email, on any other box', () => {
+    expect(stopConfirm(share({ sharing: true, researchId: ID }))).toEqual({
+      title: 'Stop sharing?',
+      message: `Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: ${ID}. Note it first, because the box forgets it when you stop.`,
+      button: 'Stop sharing',
+    })
+  })
+
+  it('says only that the days stay when the box sent no id', () => {
+    expect(stopConfirm(share({ sharing: true }))).toEqual({
+      title: 'Stop sharing?',
+      message: 'Days already sent stay with research.',
+      button: 'Stop sharing',
+    })
   })
 })
 
@@ -114,6 +180,10 @@ describe('the words', () => {
     expect(RESEARCH_WORDS.notNow).toBe('Not now')
     expect(RESEARCH_WORDS.toggle).toBe('Share with research')
     expect(RESEARCH_WORDS.confirm).toBe('Stop sharing and delete everything this box has sent?')
+    expect(RESEARCH_WORDS.stop).toBe('Stop and delete')
+    expect(RESEARCH_WORDS.confirmKeep).toBe('Stop sharing?')
+    expect(RESEARCH_WORDS.stopKeep).toBe('Stop sharing')
+    expect(RESEARCH_WORDS.researchId).toBe('Research id')
     expect(RESEARCH_URL).toBe('https://ftw.energy/privacy#research')
   })
 })
@@ -162,7 +232,15 @@ describe('asking the box', () => {
       { method: 'GET', path: '/api/research/share', body: undefined },
       { method: 'POST', path: '/api/research/share', body: { sharing: true } },
     ])
-    expect(share.share).toEqual({ sharing: true, allowed: true, asked: true, sentDays: 0, deletesPending: 0 })
+    expect(share.share).toEqual({
+      sharing: true,
+      allowed: true,
+      asked: true,
+      sentDays: 0,
+      deletesPending: 0,
+      stopDeletes: true,
+      researchId: null,
+    })
     expect(share.askShown).toBe(false)
 
     const no = keepingBox()
@@ -175,7 +253,15 @@ describe('asking the box', () => {
       { method: 'GET', path: '/api/research/share', body: undefined },
       { method: 'POST', path: '/api/research/share', body: { sharing: false } },
     ])
-    expect(decline.share).toEqual({ sharing: false, allowed: true, asked: true, sentDays: 0, deletesPending: 0 })
+    expect(decline.share).toEqual({
+      sharing: false,
+      allowed: true,
+      asked: true,
+      sentDays: 0,
+      deletesPending: 0,
+      stopDeletes: true,
+      researchId: null,
+    })
     expect(decline.askShown).toBe(false)
   })
 
@@ -241,7 +327,15 @@ describe('asking the box', () => {
     const refused = await research.answer(true).catch((err: unknown) => err)
     expect(refused).toBeInstanceOf(BoxApiError)
     expect((refused as BoxApiError).help).toBe('Something went wrong on your box. Nothing has changed.')
-    expect(research.share).toEqual({ sharing: false, allowed: true, asked: false, sentDays: 0, deletesPending: 0 })
+    expect(research.share).toEqual({
+      sharing: false,
+      allowed: true,
+      asked: false,
+      sentDays: 0,
+      deletesPending: 0,
+      stopDeletes: true,
+      researchId: null,
+    })
     expect(research.askShown, 'a refused answer is no answer').toBe(true)
     expect(research.busy).toBe(false)
   })
@@ -296,6 +390,13 @@ describe('against the simulated box', () => {
     expect(later.askShown).toBe(false)
     expect(later.rowShown).toBe(true)
     expect(factLine(later.share!)).toBe('On. 14 days sent.')
+    expect(later.share!.researchId).toMatch(/^[0-9a-f]{32}$/)
+    expect(later.share!.stopDeletes, 'a box that began sharing now keeps the days sent').toBe(false)
+
+    // Stopping keeps what was sent: nothing is left to delete.
+    await landed(later.answer(false))
+    expect(later.share).toMatchObject({ sharing: false, deletesPending: 0, researchId: null })
+    expect(factLine(later.share!)).toBe('Off.')
     site.destroy()
     next.destroy()
   })

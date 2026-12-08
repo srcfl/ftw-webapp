@@ -1,7 +1,9 @@
 <!--
   Settings › sharing with research: the owner's switch, how many days have
-  gone, and what goes. On is one tap. Off asks first, because off deletes
-  every day this box has sent.
+  gone, the research id while sharing, and what goes. On is one tap. Off asks
+  first. A box under the old promise deletes every day it sent when it stops,
+  and the confirm says so. Any other box keeps those days, and the confirm
+  gives the id to email for their deletion: the box forgets it on stop.
 
   A partner who controls the site keeps it off: the switch cannot be turned
   on. A home already sharing can always stop, partner or not, as on the
@@ -17,6 +19,7 @@
     RESEARCH_WORDS as W,
     researchShare,
     factLine,
+    stopConfirm,
   } from '$lib/state/research-share.svelte'
   import type { SiteStore } from '$lib/state/site.svelte'
 
@@ -79,12 +82,19 @@
       testid="settings-research"
     />
     {#if confirming}
-      <Row><span class="ask">{W.confirm}</span></Row>
-      <Row label={W.stop} tone="alarm" onclick={stop} />
+      {@const ask = stopConfirm(research.share)}
+      <Row>
+        <span class="ask">{ask.title}</span>
+        {#if ask.message}<span class="more selectable">{ask.message}</span>{/if}
+      </Row>
+      <Row label={ask.button} tone="alarm" onclick={stop} />
       <Row label={W.cancel} onclick={keep} />
     {/if}
     {#snippet footer()}
       {#if research.share}<p>{factLine(research.share)}</p>{/if}
+      {#if research.share?.sharing && research.share.researchId}
+        <p>{W.researchId} <span class="id selectable">{research.share.researchId}</span></p>
+      {/if}
       <p><a href={RESEARCH_URL} target="_blank" rel="noopener noreferrer">{W.whatGoes}</a></p>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     {/snippet}
@@ -96,6 +106,20 @@
     font-size: 15px;
     line-height: 1.4;
     color: var(--fg-dim);
+  }
+
+  .more {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--fg-dim);
+    overflow-wrap: anywhere;
+  }
+
+  /* The id an owner copies into an email: monospace, wrapped rather than
+     cut. */
+  .id {
+    font-family: var(--mono);
+    overflow-wrap: anywhere;
   }
 
   /* A link as Pair's terms line draws one: the app has no link colour. */

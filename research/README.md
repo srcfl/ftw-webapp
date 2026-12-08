@@ -26,7 +26,8 @@ copy.
 `research_id` is the first 16 bytes of SHA-256 over the box's 32-byte
 research key, in hex. The box sends the key as `Authorization: Bearer <64
 hex>`. The Worker uses it to compute the id and never stores it. Only the
-key's holder can add or delete episodes under that id.
+key's holder can add episodes under that id, or delete them through the
+Worker.
 
 ## What it refuses
 
@@ -50,10 +51,38 @@ or body. On an unexpected error it logs only the error's kind.
 
 ## Deletion
 
-When the owner turns sharing off, the box sends `DELETE /v1` with the same
-key. The Worker deletes every object under `v1/<research_id>/` and replies
-`{"deleted": n}`. A second call finds nothing and replies `{"deleted": 0}`.
-The box then forgets the key, so a later yes starts a new id.
+Boxes from the change of 8 December 2026 on no longer delete what they sent
+when the owner stops sharing (Fredrik). Such a box stops sending and forgets
+its key, so a later yes starts a new id. The days already sent stay. While a
+box shares, the app shows its research id, and the stop confirm asks the
+owner to note it. The box tells the app which rule applies with
+`stop_deletes` in `GET /api/research/share`.
+
+Older boxes, and boxes that began sharing before that change, keep the old
+promise. When the owner turns sharing off, such a box sends `DELETE /v1`
+with the same key. The Worker deletes every object under
+`v1/<research_id>/` and replies `{"deleted": n}`. A second call finds
+nothing and replies `{"deleted": 0}`. The box then forgets the key. The
+route stays for these boxes.
+
+### On request
+
+An owner asks for deletion by emailing the research id to
+support@sourceful.energy. Sourceful then deletes every object under
+`v1/<research_id>/` in the bucket `ftw-research-episodes` (EU jurisdiction)
+by hand, signed in to the Sourceful Cloudflare account. Check first that the
+id is exactly 32 lowercase hex digits. Keep the closing `/` in the prefix,
+so the command matches that id and no other.
+
+```sh
+ID=<research_id>
+cf r2 objects list --bucket-name ftw-research-episodes --cf-r2-jurisdiction eu --prefix "v1/$ID/"
+cf r2 objects bulk-delete --bucket-name ftw-research-episodes --cf-r2-jurisdiction eu --prefix "v1/$ID/"
+cf r2 objects list --bucket-name ftw-research-episodes --cf-r2-jurisdiction eu --prefix "v1/$ID/"
+```
+
+The first list shows what goes. A large delete may finish in the
+background, so list again until nothing is left, then tell the owner.
 
 ## Deploy once
 
