@@ -9,6 +9,12 @@
  * Owner only. A partner who controls the site answers `allowed: false`: no
  * ask, and the switch cannot be turned on. A box without the route draws
  * nothing.
+ *
+ * Stopping ends new uploads, and the box forgets its key. The days already
+ * sent stay with research; the owner has them deleted by emailing the
+ * research id to support (Fredrik, 8 Dec 2026). A box that began sharing
+ * under the old promise still deletes them when it stops, and says so with
+ * `stop_deletes`.
  */
 
 import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
@@ -22,10 +28,19 @@ export const RESEARCH_WORDS = {
   notNow: 'Not now',
   whatGoes: 'What goes',
   toggle: 'Share with research',
+  /** The confirm on a box that deletes what it sent when it stops. */
   confirm: 'Stop sharing and delete everything this box has sent?',
   stop: 'Stop and delete',
+  /** The confirm on a box that keeps the days already sent. */
+  confirmKeep: 'Stop sharing?',
+  kept: 'Days already sent stay with research.',
+  stopKeep: 'Stop sharing',
   cancel: 'Cancel',
+  researchId: 'Research id',
 } as const
+
+/** Where an owner asks for the days already sent to be deleted. */
+export const SUPPORT_EMAIL = 'support@sourceful.energy'
 
 /** The privacy page's section on research, as the iPhone links it. */
 export const RESEARCH_URL = 'https://ftw.energy/privacy#research'
@@ -43,7 +58,15 @@ export interface ResearchShare {
   sentDays: number
   /** Deletions of what was sent, still to reach the receiver. */
   deletesPending: number
+  /** Stopping deletes what was sent: the old promise. True from a box that
+   *  does not say. */
+  stopDeletes: boolean
+  /** The id the days were sent under, while sharing; null otherwise. */
+  researchId: string | null
 }
+
+/** 16 bytes of SHA-256 in hex, as the box and the receiver write it. */
+const RESEARCH_ID = /^[0-9a-f]{32}$/
 
 /** The box's answer, or null when it is not the answer this app knows. */
 export function readShare(raw: unknown): ResearchShare | null {
@@ -56,6 +79,9 @@ export function readShare(raw: unknown): ResearchShare | null {
     asked: typeof r['asked'] === 'boolean' ? r['asked'] : null,
     sentDays: count(r['sent_episodes']),
     deletesPending: count(r['deletes_pending']),
+    // A box from before the field deletes on stop.
+    stopDeletes: typeof r['stop_deletes'] === 'boolean' ? r['stop_deletes'] : true,
+    researchId: typeof r['research_id'] === 'string' && RESEARCH_ID.test(r['research_id']) ? r['research_id'] : null,
   }
 }
 
@@ -86,6 +112,28 @@ export function factLine(share: ResearchShare): string {
   }
   if (share.deletesPending > 0) return 'Off. Deleting what was sent…'
   return share.allowed ? 'Off.' : 'Off. A partner controls this home.'
+}
+
+/** What the stop confirm says, and the button that stops. */
+export interface StopConfirm {
+  title: string
+  /** Null where the title says it all. */
+  message: string | null
+  button: string
+}
+
+/**
+ * The stop confirm. A box under the old promise deletes what it sent, and
+ * the words say so. Any other box keeps the days sent, and the owner needs
+ * the id to have them deleted: the box forgets it on stop.
+ */
+export function stopConfirm(share: ResearchShare): StopConfirm {
+  const W = RESEARCH_WORDS
+  if (share.stopDeletes) return { title: W.confirm, message: null, button: W.stop }
+  const message = share.researchId
+    ? `${W.kept} To have them deleted, email this id to ${SUPPORT_EMAIL}: ${share.researchId}. Note it first, because the box forgets it when you stop.`
+    : W.kept
+  return { title: W.confirmKeep, message, button: W.stopKeep }
 }
 
 /** One home's sharing, read by the ask and by Settings alike. */

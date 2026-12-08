@@ -41,6 +41,8 @@ const SIM_CLOUD_POLICY = 'ftw-cloud-2026-10-v3'
 const SIM_STATS_POLICY = 'ftw-project-stats-2026-10-v3'
 /** Days of history the simulated box holds to send to research. */
 const SIM_RESEARCH_DAYS = 14
+/** The id the simulated box sends under while sharing: 32 hex, as Core's. */
+const SIM_RESEARCH_ID = '5e1f0c3a9b7d4e2f8a6c1b0d3e5f7a90'
 
 /**
  * The rule types the box's notifications engine knows — the catalogue kinds
@@ -409,8 +411,9 @@ export class SimApi {
   /**
    * Sharing with research as the box keeps it: off and never asked until the
    * owner answers. `allowed` is false while a partner controls the site.
+   * `stopDeletes` is the old promise: stopping deletes what was sent.
    */
-  #research = { sharing: false, asked: false, allowed: true, sentDays: 0, deletesPending: 0 }
+  #research = { sharing: false, asked: false, allowed: true, sentDays: 0, deletesPending: 0, stopDeletes: false }
   /** The bodies posted to /api/research/share, for a test to look at. */
   #researchAnswers: unknown[] = []
   #plannerPrefs?: () => Record<string, unknown>
@@ -521,6 +524,11 @@ export class SimApi {
   /** A partner takes control of the site, or gives it back. */
   set researchAllowed(on: boolean) {
     this.#research.allowed = on
+  }
+
+  /** The box began sharing under the old promise: stopping deletes. */
+  set researchStopDeletes(on: boolean) {
+    this.#research.stopDeletes = on
   }
 
   /**
@@ -800,17 +808,19 @@ export class SimApi {
       sharing: r.sharing,
       allowed: r.allowed,
       asked: r.asked,
-      ...(r.sharing ? { research_id: 'sim-research-0001' } : {}),
+      ...(r.sharing ? { research_id: SIM_RESEARCH_ID } : {}),
       endpoint: 'https://research.ftw.energy',
       sent_episodes: r.sentDays,
       backfill_done: r.sharing && r.sentDays > 0,
       deletes_pending: r.deletesPending,
+      stop_deletes: r.stopDeletes,
       ...(r.sentDays > 0 ? { last_upload_ms: this.#opts.now() } : {}),
     }
   }
 
   /** POST /api/research/share {"sharing": bool}. Off queues the deletion of
-   *  what was sent. Either answer marks the home as asked. */
+   *  what was sent only under the old promise. Either answer marks the home
+   *  as asked. */
   #researchSet(raw: Uint8Array | null): ApiAnswer {
     let body: { sharing?: unknown }
     try {
@@ -824,7 +834,7 @@ export class SimApi {
     }
     const r = this.#research
     if (body.sharing && !r.sharing) r.sentDays = 0
-    if (!body.sharing && r.sharing) r.deletesPending += 1
+    if (!body.sharing && r.sharing && r.stopDeletes) r.deletesPending += 1
     r.sharing = body.sharing
     r.asked = true
     return json(200, this.#researchStatus(false))
