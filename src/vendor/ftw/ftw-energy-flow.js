@@ -1,4 +1,4 @@
-// Vendored from srcfl/ftw web/components/ftw-energy-flow.js at cd68b44947322eb1da3b0a86310e15b5121896a3.
+// Vendored from srcfl/ftw web/components/ftw-energy-flow.js at c277c7e6601b415580588cca85b43344f6349983.
 // Do not edit here; change the box source, then copy it here.
 //
 // <ftw-energy-flow> — hero diagram for /next.
@@ -446,7 +446,10 @@ class FtwEnergyFlow extends FtwElement {
       .sv-hub-label  { font-size: 11px; }
       .sv-hub-sub    { font-size: 10px; }
     }
+    .sv-ev-status-compact { display: none; }
     @media (max-width: 600px) {
+      .sv-ev-status-wide { display: none; }
+      .sv-ev-status-compact { display: inline; }
       svg { height: calc(var(--efl-h-factor, 1) * 460px); }
       :host([embedded]) .ef-toggle {
         bottom: 30px;
@@ -1608,6 +1611,14 @@ function renderCircleNode({ pos, title, nameLabel, value, sub, color, soc,
   // stroke/fill in the icon SVG.
   const iconSvg = ROLE_ICON[role] || ROLE_ICON.unknown;
   const iconScale = r * 0.45 / 10;
+  const splitEVStatus = role === "ev" && sub === "connected · no data";
+  const compactEVStatus = splitEVStatus
+    ? `<text x="${x}" y="${y + subY - 9}" text-anchor="middle"
+             fill="var(--hero-sub-text)" class="sv-node-sub sv-ev-status-compact" aria-label="${escapeXml(sub)}">
+         <tspan x="${x}">connected</tspan>
+         <tspan x="${x}" dy="1em">no data</tspan>
+       </text>`
+    : "";
   return `
     <g${groupAttrs} style="color:${color}">
       <circle cx="${x}" cy="${y}" r="${r}"
@@ -1626,9 +1637,10 @@ function renderCircleNode({ pos, title, nameLabel, value, sub, color, soc,
         ${hasParts ? renderDailyParts(dailyKwhParts) : escapeXml(dailyKwh)}
       </text>` : ""}
       <text x="${x}" y="${y + subY}" text-anchor="middle"
-            fill="var(--hero-sub-text)" class="sv-node-sub">
+            fill="var(--hero-sub-text)" class="sv-node-sub${splitEVStatus ? " sv-ev-status-wide" : ""}">
         ${escapeXml(sub)}
       </text>
+      ${compactEVStatus}
       ${socText}
     </g>`;
 }
@@ -1716,7 +1728,8 @@ function aggregateGroups(groups) {
     } else if (first.role === "pv") {
       sub = idle ? "idle" : "generating";
     } else if (first.role === "ev") {
-      sub = idle ? "idle" : "charging";
+      sub = group.every(p => p.sub === "not connected") ? "not connected"
+        : idle ? "idle" : "charging";
     }
     // SoC: simple mean across reporters. Real weighting needs per-
     // battery capacity, which the component doesn't have here — the
