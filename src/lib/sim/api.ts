@@ -283,6 +283,8 @@ export interface SimApiOptions {
   ceilingW: number
   /** Fields the console lays over the battery's control row; see SimFaults. */
   batteryControl?: () => Record<string, unknown> | null
+  /** The share of each day the box knew the home's use; see SimFaults. */
+  homeKnownShare?: () => number
   /** False only in the public demo, whose changes never leave memory. */
   requireStepUp?: boolean
   /** This session's own device id, so its row can be marked. */
@@ -1290,6 +1292,8 @@ export class SimApi {
    * Site savings vs a no-PV/no-battery baseline, as handleSavingsDaily
    * answers them. Costs are in öre. The numbers are a shape, not a tariff
    * model: enough for the compact card to have something true to print.
+   * Since srcfl/ftw#2144 the saving compares only the time the box knew
+   * the home's use, and `actual_cost_ore` stays the whole bill.
    */
   #savingsDaily(query: Record<string, string>): ApiAnswer {
     let days = 7
@@ -1299,39 +1303,64 @@ export class SimApi {
 
     const nowMs = this.#opts.now()
     const todayMidnight = new Date(nowMs).setHours(0, 0, 0, 0)
-    type Sums = 'import_wh' | 'export_wh' | 'load_wh' | 'actual_cost_ore' | 'baseline_cost_ore' | 'saved_ore'
+    type Sums =
+      | 'import_wh'
+      | 'export_wh'
+      | 'load_wh'
+      | 'actual_cost_ore'
+      | 'compared_actual_cost_ore'
+      | 'baseline_cost_ore'
+      | 'saved_ore'
+      | 'expected_ms'
+      | 'history_covered_ms'
+      | 'priced_covered_ms'
+    const known = Math.min(1, Math.max(0, this.#opts.homeKnownShare?.() ?? 1))
     const out: (Record<Sums, number> & Record<string, number | string>)[] = []
     for (let i = days - 1; i >= 0; i--) {
       const dayStart = new Date(todayMidnight).setDate(new Date(todayMidnight).getDate() - i)
       const dayEnd = Math.min(new Date(dayStart).setDate(new Date(dayStart).getDate() + 1), nowMs)
       const e = this.#integrate(dayStart, dayEnd)
-      const baselineOre = Math.round((e.load_wh / 1000) * 150)
+      const baselineOre = Math.round((e.load_wh / 1000) * 150 * known)
       const importOre = Math.round((e.import_wh / 1000) * 150)
       const exportOre = Math.round((e.export_wh / 1000) * 60)
       const actualOre = importOre - exportOre
+      const comparedOre = Math.round(actualOre * known)
+      const expectedMs = dayEnd - dayStart
       out.push({
         day: dayKey(dayStart),
         ...e,
         import_cost_ore: importOre,
         export_revenue_ore: exportOre,
         actual_cost_ore: actualOre,
+        compared_actual_cost_ore: comparedOre,
         baseline_cost_ore: baselineOre,
-        saved_ore: baselineOre - actualOre,
-        priced_coverage_pct: 1,
+        saved_ore: baselineOre - comparedOre,
+        expected_ms: expectedMs,
+        history_covered_ms: Math.round(expectedMs * known),
+        priced_covered_ms: Math.round(expectedMs * known),
+        history_coverage_pct: known,
+        priced_coverage_pct: known,
         resolution: 'slot',
       })
     }
     // Core's totals: its own sums over the days, which the app shows as the
     // week's and the month's figures rather than adding money up itself.
     const sum = (key: Sums) => out.reduce((total, row) => total + row[key], 0)
+    const expectedMs = sum('expected_ms')
+    const share = (key: Sums) => (expectedMs > 0 ? sum(key) / expectedMs : 0)
     const totals = {
       import_wh: sum('import_wh'),
       export_wh: sum('export_wh'),
       load_wh: sum('load_wh'),
       actual_cost_ore: sum('actual_cost_ore'),
+      compared_actual_cost_ore: sum('compared_actual_cost_ore'),
       baseline_cost_ore: sum('baseline_cost_ore'),
       saved_ore: sum('saved_ore'),
-      priced_coverage_pct: 1,
+      expected_ms: expectedMs,
+      history_covered_ms: sum('history_covered_ms'),
+      priced_covered_ms: sum('priced_covered_ms'),
+      history_coverage_pct: share('history_covered_ms'),
+      priced_coverage_pct: share('priced_covered_ms'),
     }
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local'
     return json(200, { days: out, totals, tz, value_scope: 'site_total' })

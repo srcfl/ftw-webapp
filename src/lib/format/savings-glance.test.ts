@@ -10,7 +10,7 @@ const ZONE = 'Europe/Stockholm'
 const NOW = Date.UTC(2026, 9, 15, 12, 32)
 
 /** One row as Core's ledger path writes it, self-consumption included. */
-function row(day: string, saved: number, actual = 3_370, coverage = 1, resolution = 'slot') {
+function row(day: string, saved: number, actual = 3_370, coverage = 1, resolution = 'slot'): Record<string, unknown> {
   return {
     day,
     import_wh: 9_400,
@@ -142,6 +142,37 @@ describe('the savings glance', () => {
     const across = ['2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04']
     expect(glance('week', wire(across.map((d) => row(d, 800)), 5_600)).reading.word).toBe('Saved 28 Sep–4 Oct')
     expect(SAVINGS_PERIODS.map((p) => p.label)).toEqual(['Day', 'Week', 'Month'])
+  })
+
+  // Since srcfl/ftw#2144 the box compares only time with known home use, so
+  // a day can be partial with every price in place. The home box, 25 Nov
+  // 2026: the charger reported no power for a third of the day.
+  it("says when the box did not know the home's use, and shows the bill it compared", () => {
+    const rows = week()
+    rows[5] = {
+      ...row('2026-10-14', -456, 21_206, 0.615),
+      compared_actual_cost_ore: 14_768,
+      baseline_cost_ore: 14_312,
+      history_coverage_pct: 0.621,
+    }
+    const day = glance('day', wire(rows, 5_544))
+    expect(day.reading.kicker).toBe('PARTIAL')
+    expect(day.reading.lines).toEqual([
+      'Cost 148\u00a0kr · with no solar or battery 143\u00a0kr',
+      "The box knew home use for 62\u00a0% of the time.",
+    ])
+  })
+
+  it('names missing prices only when they reach 5 % of the time', () => {
+    const rows = week()
+    rows[5] = { ...row('2026-10-14', 1_000, 3_370, 0.594), history_coverage_pct: 0.607 }
+    expect(glance('day', wire(rows, 7_000)).reading.lines[1]).toBe("The box knew home use for 61\u00a0% of the time.")
+    rows[5] = { ...row('2026-10-14', 1_000, 3_370, 0.6), history_coverage_pct: 0.9 }
+    expect(glance('day', wire(rows, 7_000)).reading.lines[1]).toBe(
+      "Home use and prices known 60\u00a0% of the time.",
+    )
+    rows[5] = { ...row('2026-10-14', 1_000, 3_370, 0.99), history_coverage_pct: 1 }
+    expect(glance('day', wire(rows, 7_000)).reading.kicker).toBeNull()
   })
 
   it('counts no money for a day the box had no price for', () => {
