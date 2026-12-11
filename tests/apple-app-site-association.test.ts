@@ -44,6 +44,9 @@ describe('the apple-app-site-association file', () => {
     expect(redirects).not.toMatch(/^\/a\//m)
     const page = readFileSync('public/access-link.html', 'utf8')
     expect(page).toContain('Open this on your phone with FTW')
+    // Without the app, the way to it: both stores.
+    expect(page).toContain('href="https://apps.apple.com/app/ftw-energy/id6822024949"')
+    expect(page).toContain('href="https://play.google.com/store/apps/details?id=energy.ftw.app"')
     // It approves nothing and reads nothing: no script, no form, no fetch.
     expect(page).not.toMatch(/<script|<form|fetch\(/i)
   })
