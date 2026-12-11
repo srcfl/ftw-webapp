@@ -1,4 +1,4 @@
-// Vendored from srcfl/ftw web/components/ftw-energy-flow.js at 6d8e8704ccc8ee801fce16efd717a596e39e76ad.
+// Vendored from srcfl/ftw web/components/ftw-energy-flow.js at f9e940db739277828494b7653b1f19cdc7967626.
 // Do not edit here; change the box source, then copy it here.
 //
 // <ftw-energy-flow> — hero diagram for /next.
@@ -446,7 +446,10 @@ class FtwEnergyFlow extends FtwElement {
       .sv-hub-label  { font-size: 11px; }
       .sv-hub-sub    { font-size: 10px; }
     }
+    .sv-ev-status-compact { display: none; }
     @media (max-width: 600px) {
+      .sv-ev-status-wide { display: none; }
+      .sv-ev-status-compact { display: inline; }
       svg { height: calc(var(--efl-h-factor, 1) * 460px); }
       :host([embedded]) .ef-toggle {
         bottom: 30px;
@@ -656,12 +659,21 @@ class FtwEnergyFlow extends FtwElement {
         !p.aggregated &&
         (layerClass === "ind" || aggregateMemberCount > 1) &&
         Math.max(p._groupSize || 1, aggregateMemberCount || 1) > 1;
+      const grouped = p._groupSize > 1 && !!p.name;
       return renderCircleNode({
         pos: p._pos,
-        value: p.placeholder ? "—" : fmtKw(p.kw),
+        // A planet prints its size; the word under it gives the direction,
+        // because the UI never shows a raw minus. The hub keeps Core's sign
+        // for Home use (#1768).
+        value: p.placeholder ? "—" : fmtKw(Math.abs(p.kw)),
         title: p.title,
-        nameLabel: p._groupSize > 1 && p.name ? p.name.toUpperCase() : null,
-        sub: p.sub,
+        // The title's second line names the device in a group, or says
+        // that FTW only observes it; a phone's larger title font has room
+        // for one word. A grouped device keeps its name there and says
+        // "observed" after the direction word under the size instead.
+        nameLabel: grouped ? p.name.toUpperCase()
+          : p.observeOnly ? (this._compact ? "OBSERVED" : "OBSERVE ONLY") : null,
+        sub: grouped && p.observeOnly ? `${p.sub} · observed` : p.sub,
         color: p.color,
         soc: p.placeholder ? null : p.soc,
         chargeLimit: p.placeholder ? null : p.chargeLimit,
@@ -1599,6 +1611,14 @@ function renderCircleNode({ pos, title, nameLabel, value, sub, color, soc,
   // stroke/fill in the icon SVG.
   const iconSvg = ROLE_ICON[role] || ROLE_ICON.unknown;
   const iconScale = r * 0.45 / 10;
+  const splitEVStatus = role === "ev" && sub === "connected · no data";
+  const compactEVStatus = splitEVStatus
+    ? `<text x="${x}" y="${y + subY - 9}" text-anchor="middle"
+             fill="var(--hero-sub-text)" class="sv-node-sub sv-ev-status-compact" aria-label="${escapeXml(sub)}">
+         <tspan x="${x}">connected</tspan>
+         <tspan x="${x}" dy="1em">no data</tspan>
+       </text>`
+    : "";
   return `
     <g${groupAttrs} style="color:${color}">
       <circle cx="${x}" cy="${y}" r="${r}"
@@ -1617,9 +1637,10 @@ function renderCircleNode({ pos, title, nameLabel, value, sub, color, soc,
         ${hasParts ? renderDailyParts(dailyKwhParts) : escapeXml(dailyKwh)}
       </text>` : ""}
       <text x="${x}" y="${y + subY}" text-anchor="middle"
-            fill="var(--hero-sub-text)" class="sv-node-sub">
+            fill="var(--hero-sub-text)" class="sv-node-sub${splitEVStatus ? " sv-ev-status-wide" : ""}">
         ${escapeXml(sub)}
       </text>
+      ${compactEVStatus}
       ${socText}
     </g>`;
 }
@@ -1665,8 +1686,9 @@ function renderDailyParts(parts) {
 }
 
 function fmtKw(kw) {
-  // Input is kilowatts. Sub-kW values render as plain integer watts
-  // (no decimals) so a "30 W" import or "−12 W" battery trickle stays
+  // Input is kilowatts: a size for a planet, Home use as Core signs it
+  // for the hub. Sub-kW values render as plain integer watts (no
+  // decimals) so a "30 W" import or "12 W" battery trickle stays
   // visible as the real number. The visual "idle / balanced"
   // affordances (beam dimming, sub-label text) live on a separate
   // ±FLOW_IDLE_W threshold; this formatter only handles display.
@@ -1706,7 +1728,8 @@ function aggregateGroups(groups) {
     } else if (first.role === "pv") {
       sub = idle ? "idle" : "generating";
     } else if (first.role === "ev") {
-      sub = idle ? "idle" : "charging";
+      sub = group.every(p => p.sub === "not connected") ? "not connected"
+        : idle ? "idle" : "charging";
     }
     // SoC: simple mean across reporters. Real weighting needs per-
     // battery capacity, which the component doesn't have here — the
