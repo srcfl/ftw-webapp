@@ -6,6 +6,9 @@ import { SiteStore } from '$lib/state/site.svelte'
 import { db, type StoredSite } from '$lib/store/db'
 import { deviceKey, localWrappingKey, openVaultStore } from '$lib/identity/vault'
 import { leaveHome } from '$lib/state/leave'
+import { CAP_ACCESS_AGENTS } from '$lib/protocol/contract'
+import { ROLE_VIEWER } from '$lib/protocol/messages'
+import { ASSISTANT_URL } from './HelpGroup.svelte'
 
 /* Removing this phone is destructive on this device and needs the physical
  * QR code to undo. So it asks first — and asking is not decoration: a single
@@ -105,10 +108,28 @@ describe('leaving, from the phone', () => {
     // The home's name, off this phone's own disk, heads the first group.
     await screen.findByRole('heading', { name: 'Home' })
     const rows = [...document.querySelectorAll('.ftw-row')].map((r) => (r.textContent ?? '').replace(/\s+/g, ' ').trim())
-    const order = ['FTW on your box', 'Phones', 'Notifications', 'Ask your AI assistant', 'Ask the community on Discord', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
+    const order = ['FTW on your box', 'Ask your AI assistant', 'Ask the community on Discord', 'Phones', 'Notifications', 'Remove this phone', 'With grid fee and tax', 'With VAT', 'Appearance', 'About FTW', 'Privacy']
     const found = order.map((label) => rows.findIndex((r) => r.startsWith(label)))
     expect(found.every((i) => i >= 0), rows.join(' | ')).toBe(true)
     expect([...found].sort((a, b) => a - b)).toEqual(found)
+  })
+
+  it('links to Access only when the box confirms that this owner can manage assistants', async () => {
+    const { site } = mounted()
+    const help = () => screen.getByTestId('help-assistant').getAttribute('href')
+    expect(help()).toBe(ASSISTANT_URL)
+    site.session = { ...site.session, heardFromBox: true, caps: new Set([CAP_ACCESS_AGENTS]) }
+    await vi.waitFor(() => expect(help()).toBe('#/settings/access'))
+    expect(screen.getByRole('link', { name: 'Assistants and phones' })).toBeTruthy()
+    await openPage(/about ftw/i)
+    expect(help()).toBe('#/settings/access')
+    await openPage(/ask your ai assistant/i)
+    const connect = await screen.findByRole('link', { name: 'Connect your assistant' })
+    expect(connect.getAttribute('href')).toBe(ASSISTANT_URL)
+    expect(said()).toContain('In Home Assistant, open FTW from the sidebar first.')
+    site.session = { ...site.session, role: ROLE_VIEWER }
+    await vi.waitFor(() => expect(said()).toContain('You have view-only access.'))
+    expect(screen.queryByRole('link', { name: 'Connect your assistant' })).toBeNull()
   })
 
   /* Settings › Price shown: two switches for every price on this device,

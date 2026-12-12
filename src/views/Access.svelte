@@ -1,7 +1,6 @@
 <!--
-  Settings › Access: the phones this box trusts, and an invitation for
-  someone to view. The iPhone's Access page holds its assistants and
-  support; the web app has neither yet, so here it is the phones.
+  Settings › Access: where an owner can find assistant connection steps,
+  see the phones this box trusts, and invite someone to view.
 
   A viewer's app draws none of this. Hiding a control is presentation and the
   box refuses the request behind it either way — but showing someone a button
@@ -15,11 +14,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { askWhenLive } from '$lib/state/ask.svelte'
-  import { AccessStore, roleLabel } from '$lib/state/access.svelte'
+  import { AccessStore, assistantAccessAvailable, roleLabel } from '$lib/state/access.svelte'
+  import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
   import { ROLE_OWNER } from '$lib/protocol/messages'
   import type { SiteStore } from '$lib/state/site.svelte'
   import Group from '$lib/ui/Group.svelte'
   import Row from '$lib/ui/Row.svelte'
+  import { ASSISTANT_URL } from '$views/HelpGroup.svelte'
 
   interface Props {
     site: SiteStore
@@ -27,15 +28,12 @@
 
   let { site }: Props = $props()
 
-  /** From contract/registry.yaml. Absent means this box has no passthrough. */
-  const CAP_PASSTHROUGH = 'api.passthrough'
-
   const access = new AccessStore(untrack(() => site))
 
   // Which phone is this one. A local read, so it never waits on the box.
   void access.identify()
 
-  const canManage = $derived(site.canConfigure && site.session.caps.has(CAP_PASSTHROUGH))
+  const canManage = $derived(site.canConfigure && site.session.caps.has(CAP_API_PASSTHROUGH))
 
   // Asked when the session is up, again when it comes back, and again after
   // an ask the box could not answer. Nothing is asked at all when this phone
@@ -69,6 +67,15 @@
 </script>
 
 <div class="page">
+{#if assistantAccessAvailable(site)}
+  <Group title="Assistants">
+    <Row icon="sparkles" label="Connect your assistant" href={ASSISTANT_URL} tone="strong" />
+    {#snippet footer()}
+      <p>To approve or remove an assistant, open your FTW box and choose Settings → Access. In Home Assistant, open FTW from the sidebar first.</p>
+      <p>Already connected? Ask about your home in the chat where you connected FTW.</p>
+    {/snippet}
+  </Group>
+{/if}
 {#if !site.heardFromBox}
   <!-- Nothing on this page is known yet, so it says nothing. Before the box's
        hello, `caps` is empty because nobody asked and `role` reads owner
@@ -80,7 +87,7 @@
   <Group>
     <Row><span class="said dim">You have view-only access. Changing anything belongs to this home's owner.</span></Row>
   </Group>
-{:else if !site.session.caps.has(CAP_PASSTHROUGH)}
+{:else if !site.session.caps.has(CAP_API_PASSTHROUGH)}
   <Group><Row><span class="said dim">Sharing needs newer software on your box.</span></Row></Group>
 {:else}
   <Group title="Phones">

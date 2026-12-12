@@ -19,6 +19,7 @@ import { AccessStore } from '$lib/state/access.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
 import { ROLE_OWNER, ROLE_VIEWER } from '$lib/protocol/messages'
+import { CAP_ACCESS_AGENTS } from '$lib/protocol/contract'
 import { parseEnrollmentUrl } from '$lib/identity/enrollment'
 import { decodeDrawnQr } from '../../tests/support/qr'
 
@@ -120,7 +121,10 @@ describe('the sharing surface', () => {
     await vi.advanceTimersByTimeAsync(500)
 
     expect(site.role).toBe(ROLE_VIEWER)
+    site.session = { ...site.session, caps: new Set([...site.session.caps, CAP_ACCESS_AGENTS]) }
+    await vi.advanceTimersByTimeAsync(0)
     expect(text()).toMatch(/view-only access/i)
+    expect(text()).not.toContain('Connect your assistant')
     // Not one control, not even a disabled one. A disabled Remove tells a
     // guest exactly as little and looks like something broken.
     expect(document.querySelectorAll('button')).toHaveLength(0)
